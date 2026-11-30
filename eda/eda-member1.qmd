@@ -1,5 +1,5 @@
 ---
-title: "Doreen Li"
+title: "Member 1 Doreen Li"
 ---
 ## r setup
 ```{r}
