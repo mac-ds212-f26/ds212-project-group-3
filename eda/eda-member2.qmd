@@ -1,5 +1,168 @@
 ---
-title: "Member 2 First Name & Last Name Initial"
+title: "Member 2 Jason Y"
 ---
 
 Your exploratory data analysis of the team datasets go here.
+
+```{r}
+library(tidyverse)
+library(readr)
+library(dplyr)
+library(ggplot2)
+```
+
+
+```{r}
+np <- read_csv("../data/raw/parks.csv")
+head(np)
+dim(np)
+```
+```{r}
+np_species <- read.csv("../data/raw/species.csv")
+head(np_species)
+dim(np_species)
+```
+
+```{r}
+np_species %>% count(Category, sort = TRUE)
+np_species %>% count(Occurrence, sort = TRUE)
+```
+
+```{r}
+np_species %>%
+  filter(Occurrence == "Present") %>%
+  distinct(Category, Scientific.Name) %>%
+  ggplot(aes(x = forcats::fct_infreq(Category))) +
+  geom_bar(fill = "darkseagreen4") +
+  coord_flip() +
+  labs(title = "Recorded Species by Category",
+       x = "Category",
+       y = "Number of unique scientific names")
+```
+
+
+```{r}
+np_species %>%
+  filter(Occurrence == "Present") %>%
+  group_by(Park.Name) %>%
+  summarise(species_count = n_distinct(Scientific.Name)) %>%
+  slice_max(species_count, n = 10, with_ties = FALSE) %>%
+  ggplot(aes(x = reorder(Park.Name, species_count),
+             y = species_count)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  labs(title = "Top 10 Parks by Recorded Species Richness",
+       x = NULL,
+       y = "Number of unique scientific names")
+```
+```{r}
+np %>%
+  ggplot(aes(x = Acres)) +
+  geom_histogram(bins = 15, fill = "darkseagreen4",
+                 color = "white") +
+  scale_x_log10() +
+  labs(title = "Distribution of Park Area",
+       x = "Area in acres (log scale)",
+       y = "Number of parks")
+```
+
+```{r}
+np_species %>%
+  filter(Occurrence == "Present") %>%
+  group_by(Park.Name) %>%
+  summarise(species_count = n_distinct(Scientific.Name)) %>%
+  left_join(np, by = c("Park.Name" = "Park Name")) %>%
+  ggplot(aes(x = Acres, y = species_count)) +
+  geom_point(color = "steelblue", size = 2) +
+  scale_x_log10() +
+  labs(title = "Park Area and Recorded Species Richness",
+       x = "Area in acres (log scale)",
+       y = "Number of unique scientific names")
+```
+
+```{r}
+park_richness <- np_species %>%
+  group_by(Park.Name) %>%
+  summarise(species_count = n_distinct(Scientific.Name))
+
+top10 <- park_richness %>%
+  slice_max(species_count, n = 10, with_ties = FALSE)
+```
+
+```{r}
+park_richness %>%
+  left_join(np, by = c("Park.Name" = "Park Name")) %>%
+  ggplot(aes(x = Acres, y = species_count)) +
+  geom_point(color = "darkseagreen4", size = 2, alpha = 0.7) +
+  scale_x_log10() +
+  labs(title = "Park Area and Recorded Species Richness",
+       x = "Park area in acres (log scale)",
+       y = "Number of unique scientific names") +
+  theme_minimal()
+```
+```{r}
+top_parks <- park_stats |>
+  slice_max(n_species, n = 15, with_ties = FALSE) |>
+  arrange(n_species)
+
+species |>
+  semi_join(top_parks, by = "park_name") |>
+  filter(!is.na(status_group)) |>
+  group_by(park_name, status_group) |>
+  summarise(
+    n_species = n_distinct(scientific_name),
+    .groups = "drop"
+  ) |>
+  mutate(
+    park_name = factor(park_name, levels = top_parks$park_name)
+  ) |>
+  ggplot(aes(x = n_species, y = park_name,
+             fill = status_group)) +
+  geom_col(width = 0.7) +
+  scale_y_discrete(
+    labels = function(x) stringr::str_remove(x, " National Park$")
+  ) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(values = c(
+    "Endangered" = "#c44e52",
+    "Threatened" = "#e6ab54",
+    "In Recovery" = "#4c956c",
+    "Other / Under Review" = "#8c8c8c",
+    "Species of Concern" = "#8fb4ce"
+  )) +
+  labs(
+    title = "Conservation Status Across the Top 15 Parks",
+    subtitle = paste(
+      "Death Valley has the most species with recorded conservation statuses;",
+      "Hawai'i Volcanoes and Haleakala have high proportions of endangered species.",
+      sep = "\n"
+    ),
+    x = "Number of recorded species",
+    y = NULL,
+    fill = NULL,
+    caption = "Source: National Park Biodiversity Data"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title.position = "plot",
+    plot.title = element_text(face = "bold", hjust = 0),
+    plot.subtitle = element_text(size = 10, hjust = 0),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      size = 8,
+      color = "gray50",
+      hjust = 0,
+      margin = margin(t = 12)
+    ),
+    axis.title.x = element_text(hjust = 0),
+    axis.text.y = element_text(size = 9, hjust = 0),
+    legend.position = "bottom",
+    legend.location = "panel",
+    legend.justification = "center",
+    legend.box.just = "center",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank()
+  ) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE))
+```
+
