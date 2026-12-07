@@ -211,6 +211,8 @@ ggplot(cat_status, aes(x = reorder(category, pct), y = pct)) +
 
 ## Viz 6- Status in the 10 parks with the most listed species
 ```{r}
+top10 <- park_stats |> slice_max(n_with_status, n = 10, with_ties = FALSE) |> pull(park_name)
+
 species |>
   filter(park_name %in% top10, !is.na(status_group)) |>
   count(park_name, status_group) |>
