@@ -1,9 +1,9 @@
 ---
 title: "Member 1 Doreen Li"
 ---
-## r setup
+# Load Packages
 ```{r}
-# load the libraries
+# load all required packages
 library(tidyverse)
 library(maps)
 library(ggplot2)
@@ -11,7 +11,7 @@ library(sf) # Tools for working with spatial vector data
 library(leaflet)
 ```
 
-## load data
+# Import data
 ```{r}
 parks <- read_csv("../data/raw/parks.csv")
 head(parks)
@@ -32,21 +32,25 @@ glimpse(species)
 
 ## Data cleaning
 ```{r}
-species <- species |>
-  select(where(~ !all(is.na(.x)))) |>                                 # drop columns that are entirely empty
-  mutate(across(where(is.character), ~ na_if(str_trim(.x), ""))) |>   # trim whitespace; blank strings -> NA
-  distinct() |>                                                       # remove duplicate rows
-  filter(occurrence == "Present" | is.na(occurrence))                 # keep records where the species is present
+species_all <- species |>
+  select(where(~ !all(is.na(.x)))) |>           # drop columns that are entirely empty
+  mutate(across(where(is.character), ~ na_if(str_trim(.x), ""))) |>   
+  #trim whitespace; blank strings -> NA
+  distinct()                                    # remove duplicate rows
+
+# Look at the values of the variables we use (check these before trusting the groupings below)
+species_all |> count(occurrence, sort = TRUE)
+species_all |> count(nativeness, sort = TRUE)
+species_all |> count(conservation_status, sort = TRUE)
 
 # Blank Conservation Status values stay as NA (not recoded to "Not Listed")
-cat("Conservation Status NA:", sum(is.na(species$conservation_status)),
-    sprintf("(%.1f%%)\n", 100 * mean(is.na(species$conservation_status))))
-species |> count(conservation_status, sort = TRUE)
+cat("Conservation Status NA:", sum(is.na(species_all$conservation_status)),
+    sprintf("(%.1f%%)\n", 100 * mean(is.na(species_all$conservation_status))))
 
-# Group non-missing statuses into broader categories (NA stays NA)
-species <- species |>
+species_all <- species_all |>
   mutate(
-    status_group = case_when(
+    # Conservation status groups (NA stays NA)
+    status_group= case_when(
       is.na(conservation_status)                                  ~ NA_character_,
       str_detect(str_to_lower(conservation_status), "extinct")    ~ "Extinct",
       str_detect(str_to_lower(conservation_status), "endangered") ~ "Endangered",
@@ -55,93 +59,309 @@ species <- species |>
       str_detect(str_to_lower(conservation_status), "concern")    ~ "Species of Concern",
       TRUE                                                        ~ "Other / Under Review"
     ),
-    has_status = !is.na(conservation_status)   # TRUE if the species has any conservation status
+    has_status = !is.na(conservation_status),
+    # Nativeness groups (NA stays NA). "Not Native" must be checked before "Native".
+    nativeness_group = case_when(
+      is.na(nativeness)                                  ~ NA_character_,
+      str_detect(str_to_lower(nativeness), "not native") ~ "Not Native",
+      str_detect(str_to_lower(nativeness), "native")     ~ "Native",
+      TRUE                                               ~ "Unknown"
+    )
   )
+
+# Main analysis data: records where the species is present (or occurrence is blank).
+# species_all keeps every Occurrence value so we can plot data quality in 3.10.
+species <- species_all |>
+  filter(occurrence == "Present" | is.na(occurrence))
 
 # Check: do all park names in species appear in parks?
 species |> distinct(park_name) |> anti_join(parks, by = "park_name")
 
-# One row per park: richness and conservation-status counts
+# One row per park: richness, conservation-status and nativeness counts
 park_stats <- species |>
   group_by(park_name) |>
   summarise(
-    n_species     = n_distinct(scientific_name),
+    n_species = n_distinct(scientific_name),
     n_with_status = n_distinct(scientific_name[has_status]),
-    n_endangered  = n_distinct(scientific_name[status_group %in% "Endangered"]),
+    n_endangered = n_distinct(scientific_name[status_group %in% "Endangered"]),
+    n_not_native = n_distinct(scientific_name[nativeness_group %in% "Not Native"]),
     .groups = "drop"
   ) |>
-  mutate(pct_with_status = 100 * n_with_status / n_species) |>
+  mutate(pct_with_status = 100 * n_with_status / n_species,
+         pct_not_native = 100 * n_not_native / n_species) |>
   left_join(parks, by = "park_name") |>
-  mutate(species_per_1000_acres = n_species / (acres / 1000))
+  mutate(species_per_1000_acres= n_species / (acres / 1000))
 ```
 
-# Viz 1- Distribution of species richness across U.S. National Parks
+# Visualizations
+
+## Viz 1- Distribution of species richness across U.S. National Parks
 ```{r}
 ggplot(park_stats, aes(n_species)) +
   geom_histogram(bins = 20, fill = "#2a7f62", color = "white") +
   scale_x_log10() +
-  labs(title = "Species richness across U.S. National Parks (log scale)",
-       x = "Distinct species", y = "Number of parks") +
-  theme_classic()
+  labs(title = "Species Richness Across Parks",
+       subtitle = sprintf("The median park records %s species, but richness ranges from %s to %s",
+                               median(park_stats$n_species),
+                               min(park_stats$n_species),
+                               max(park_stats$n_species)),
+       x = "Distinct species (log scale)", y = "Number of parks",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 11),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"))
 ```
 
-# Viz 2- Top 15 parks by species richness
+## Viz 2- Top 15 parks by species richness
 ```{r}
-park_stats |>
-  slice_max(n_species, n = 15) |>
-  ggplot(aes(x = n_species, y = reorder(park_name, n_species))) +
+top15 <- park_stats |> 
+  slice_max(n_species, n = 15, with_ties = FALSE)
+
+ggplot(top15, aes(x = reorder(park_name, n_species), y = n_species)) +
   geom_col(fill = "#2a7f62") +
-  labs(title = "Top 15 parks by species richness", x = "Distinct species", y = NULL)
+  geom_text(aes(label = n_species), hjust = -0.15, size = 3.5) +
+  scale_y_continuous(expand = expansion(mult = c(0, .12))) +
+  coord_flip() +
+  labs(title = "Top 15 Parks by Species Richness",
+       subtitle = "Great Smoky Mountains National Park has the most different species of 6070",
+       x = NULL,
+       y = "Number of distinct species",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
 ```
 
 ## Viz 3- Park area vs. species richness
 ```{r}
+rho <- cor(park_stats$acres, park_stats$n_species, method = "spearman", use = "complete.obs")
+
 park_stats |>
   filter(!is.na(acres)) |>
   ggplot(aes(acres, n_species)) +
-  geom_point(alpha = .8, color = "#2a7f62", size = 2.5) +
+  geom_point(alpha = .8, color = "#2a7f62", size = 5) +
   geom_smooth(method = "lm", se = FALSE, color = "grey40", linewidth = .6) +
-  scale_x_log10(labels = scales::comma) + scale_y_log10() +
-  labs(title = "Species richness vs. park size", x = "Area (acres, log)", y = "Species (log)")
+  scale_x_log10() + scale_y_log10() +
+  labs(title = "Park Size vs. Species Richness",
+       subtitle = "There is a postive correlation between park size and species richness",
+       x = "Park area (acres, log scale)", y = "Distinct species (log scale)",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
 ```
 
 ## Viz 4- Distribution of conservation status (exclude NA)
 ```{r}
-species |>
-  filter(!is.na(status_group)) |>
-  count(status_group) |>
-  ggplot(aes(x = n, y = reorder(status_group, n))) +
+status_counts <- species |> filter(!is.na(status_group)) |> count(status_group)
+
+ggplot(status_counts, aes(x = reorder(status_group, n), y = n)) +
   geom_col(fill = "#c0562b") +
-  labs(title = "Records by conservation status (NA excluded)",
-       subtitle = sprintf("%.1f%% of records have a status", 100 * mean(species$has_status)),
-       x = "Records", y = NULL)
+  geom_text(aes(label = n), hjust = -0.15, size = 3.5) +
+  scale_y_continuous(expand = expansion(mult = c(0, .12))) +
+  coord_flip() +
+  labs(title = "Conservation Status of Species Records",
+       subtitle = sprintf("Only %.1f%% of species records carry a conservation status; the rest are NA",
+                               100 * mean(species$has_status)),
+       x = NULL, y = "Number of records",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle); NA status excluded.")) +
+  theme_minimal(base_size = 13) +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
 ```
 
 ## Viz 5- Share of records with a conservation status, by taxonomic category
 ```{r}
-species |>
+cat_status <- species |>
+  filter(!is.na(category)) |>
   group_by(category) |>
-  summarise(pct = 100 * mean(has_status), .groups = "drop") |>
-  ggplot(aes(x = pct, y = reorder(category, pct))) +
-  geom_col(fill = "#6a5acd") +
-  labs(title = "Conservation status coverage by category",
-       x = "% of records with a status", y = NULL)
+  summarise(pct = 100 * mean(has_status), .groups = "drop")
+ggplot(cat_status, aes(x = reorder(category, pct), y = pct)) +
+  geom_col(fill = "#E69F00") +
+  geom_text(aes(label = sprintf("%.1f%%", pct)), hjust = -0.15, size = 3.5) +
+  scale_y_continuous(expand = expansion(mult = c(0, .12))) +
+  coord_flip() +
+  labs(title = "Conservation Status by Taxonomic Category",
+       subtitle = sprintf("%s has the highest share of records with a conservation status (%.1f%%)",
+                          cat_status$category[which.max(cat_status$pct)], max(cat_status$pct)),
+       x = NULL, y = "% of records with a conservation status",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
 ```
 
 ## Viz 6- Status in the 10 parks with the most listed species
 ```{r}
-top10 <- park_stats |> slice_max(n_with_status, n = 10) |> pull(park_name)
 species |>
   filter(park_name %in% top10, !is.na(status_group)) |>
   count(park_name, status_group) |>
-  ggplot(aes(x = n, y = reorder(park_name, n, sum), fill = status_group)) +
+  ggplot(aes(x = reorder(park_name, n, sum), y = n, fill = status_group)) +
   geom_col() +
-  scale_fill_brewer(palette = "Set2") +
-  labs(title = "Conservation status in top 10 parks by listed species",
-       x = "Records", y = NULL, fill = "Status")
+  scale_fill_manual(values = c("Endangered" = "#D55E00", 
+                               "Threatened" = "#E69F00",
+                               "Species of Concern" = "#56B4E9", 
+                               "In Recovery" = "#009E73",
+                               "Extinct" = "#000000", 
+                               "Other / Under Review" = "#999999")) +
+  coord_flip() +
+  labs(title = "Conservation Status in Top 10 National Parks",
+       subtitle = paste0("Death Valley has the most species with recorded status\n",
+                         "Hawai'i Volcanoes and Haleakala have high proportion of endangered species"),
+       x = NULL, y = "Number of records", fill = NULL,
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle); NA status excluded.")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot",
+        legend.position = "top",
+        legend.justification = "left")
 ```
 
-## Viz 7 - Species richness by park in the U.S.
+## Viz 7- Native vs. non-native share in the 15 richest national parks
+```{r}
+nat_park <- species |>
+  filter(park_name %in% top15$park_name, !is.na(nativeness_group)) |>
+  count(park_name, nativeness_group) |>
+  group_by(park_name) |>
+  mutate(pct = n / sum(n)) |>
+  ungroup() |>
+  mutate(park_name = factor(park_name, levels = rev(top15$park_name)))
+
+ggplot(nat_park, aes(x = park_name, y = pct, fill = nativeness_group)) +
+  geom_col() +
+  scale_y_continuous(labels = scales::percent, expand = expansion(mult = c(0, .02))) +
+  scale_fill_manual(values = c("Native" = "#0072B2", "Not Native" = "#E69F00", "Unknown" = "#999999")) +
+  coord_flip() +
+  labs(title = "Native vs. Non-Native Species in the Richest 15 National Parks",
+       subtitle = paste0("Crater Lake has the most native species and Hawaii has the most non-native species"),
+       x = NULL, 
+       y = "Share of records", 
+       fill = NULL,
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle); NA nativeness excluded.")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot",
+        legend.position = "top",
+        legend.justification = "left",
+        legend.box.just = "left",
+        legend.margin = margin(l = 0))
+```
+
+
+## Viz 8- Share of non-native records by taxonomic category
+```{r}
+cat_nat <- species |>
+  filter(!is.na(category), !is.na(nativeness_group)) |>
+  group_by(category) |>
+  summarise(pct_nn = 100 * mean(nativeness_group == "Not Native"), .groups = "drop")
+
+ggplot(cat_nat, aes(x = reorder(category, pct_nn), y = pct_nn)) +
+  geom_col(fill = "#E69F00") +
+  geom_text(aes(label = sprintf("%.1f%%", pct_nn)), hjust = -0.15, size = 3.5) +
+  scale_y_continuous(expand = expansion(mult = c(0, .12))) +
+  coord_flip() +
+  labs(title = "Non-Native Species by Taxonomic Category",
+       subtitle = paste0("Spider/Scorpion has the highest share of non-native records (21.9%)"),
+       x = NULL, y = "% of records that are non-native",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle); NA nativeness excluded.")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
+```
+
+
+## Viz 9- Are species with a conservation status native?
+```{r}
+status_nat <- species |>
+  filter(!is.na(status_group), !is.na(nativeness_group)) |>
+  count(status_group, nativeness_group) |>
+  group_by(status_group) |>
+  mutate(pct = n / sum(n)) |>
+  ungroup()
+
+pct_native_status <- 100 * with(
+  species |> filter(!is.na(status_group), !is.na(nativeness_group)),
+  mean(nativeness_group == "Native"))
+
+ggplot(status_nat, aes(x = status_group, y = pct, fill = nativeness_group)) +
+  geom_col() +
+  scale_y_continuous(labels = scales::percent, expand = expansion(mult = c(0, .02))) +
+  scale_fill_manual(values = c("Native" = "#0072B2", "Not Native" = "#E69F00", "Unknown" = "#999999")) +
+  coord_flip() +
+  labs(title = "Nativeness of Species With a Conservation Status",
+       subtitle = "97%% of species with a conservation status are native to the park",
+       x = NULL, 
+       y = "Share of records", 
+       fill = NULL,
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle); NA status and nativeness excluded.")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot",
+        legend.position = "top",
+        legend.justification = "left",
+        legend.box.just = "left",
+        legend.margin = margin(l = 0))
+```
+
+
+## Viz 10- Data quality: how confidently are species recorded as present? (uses ALL occurrence values)
+```{r}
+occ_counts <- species_all |> filter(!is.na(occurrence)) |> count(occurrence)
+
+ggplot(occ_counts, aes(x = reorder(occurrence, n), y = n)) +
+  geom_col(fill = "#E69F00") +
+  geom_text(aes(label = n), hjust = -0.15, size = 3.5) +
+  scale_y_continuous(expand = expansion(mult = c(0, .12))) +
+  coord_flip() +
+  labs(title = "Occurrence Status of Species Records",
+       subtitle = "100% of records with an occurrence value are confirmed as present",
+       x = NULL, 
+       y = "Number of records",
+       caption = "Source: NPS Park Biodiversity (Kaggle); NA occurrence excluded") +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
+```
+
+### Convert parks to sf point data 
 ```{r}
 # convert parks to sf point data (longitude/latitude, CRS 4326)
 park_sf <- park_stats |>
@@ -156,20 +376,35 @@ us_states_sf <- st_transform(us_states_sf, crs = st_crs(park_sf))               
 # static maps cover the lower 48 states only; Alaska/Hawaii parks appear in the leaflet map (4.3)
 lower48_x <- c(-125, -66)
 lower48_y <- c(24, 50)
-
-#viz 7
-ggplot() +
-  geom_sf(data = us_states_sf, fill = "white", color = "grey60") +
-  geom_sf(data = park_sf, aes(size = n_species, color = n_species), alpha = .8) +
-  scale_color_viridis_c(guide = "legend") +
-  coord_sf(xlim = lower48_x, ylim = lower48_y) +
-  labs(title = "Species richness across U.S. national parks",
-       color = "Species", size = "Species") +
-  theme_void() +
-  theme(legend.position = "bottom")
 ```
 
-## Viz 8- interactive map (includes Alaska and Hawaii)
+
+## Viz 11 - Species richness by National Parks in the U.S.
+```{r}
+ggplot() +
+  geom_sf(data = us_states_sf, fill = "white", color = "grey60") +
+  geom_sf(data = park_sf, aes(size = n_species), alpha = .9, color = "#2a7f62") +
+  scale_color_viridis_c(guide = "legend") +
+  coord_sf(xlim = lower48_x, ylim = lower48_y) +
+  labs(title = "Species Richness Across U.S. National Parks",
+       color = NULL, 
+       size = NULL,
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_void(base_size = 13) +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot",
+        legend.position = "bottom",
+        legend.justification = "left",
+        legend.box.just = "left",
+        legend.margin = margin(l = 0))
+```
+
+
+## Viz 12- interactive map (includes Alaska and Hawaii)
 ```{r}
 pal <- colorNumeric("viridis", domain = park_sf$n_species)   # color palette for species richness
 
@@ -182,7 +417,8 @@ leaflet(park_sf) |>
     popup = ~paste0("<b>", park_name, "</b><br>",             # click a circle to see details
                     "Species: ", n_species, "<br>",
                     "With status: ", n_with_status,
-                    " (", round(pct_with_status, 1), "%)")
+                    " (", round(pct_with_status, 1), "%)<br>",
+                    "Not native: ", round(pct_not_native, 1), "%")
   ) |>
   addLegend(pal = pal, values = ~n_species, title = "Species")
 ```
