@@ -11,6 +11,124 @@ library(readr)
 library(dplyr)
 library(ggplot2)
 library(sf)
+library(leaflet)
+```
+```{r}
+np <- read_csv("data/raw/parks.csv")
+species <- read.csv("data/raw/species.csv")
 ```
 
+```{r}
+clean_nm <- function(x) tolower(gsub("^_|_$", "", gsub("[^A-Za-z0-9]+", "_", x)))
+names(parks)   <- clean_nm(names(parks))
+names(species) <- clean_nm(names(species))
+species <- species |>
+  select(where(~ !all(is.na(.x)))) |>                                 # drop columns that are entirely empty
+  mutate(across(where(is.character), ~ na_if(str_trim(.x), ""))) |>   # trim whitespace; blank strings -> NA
+  distinct() |>                                                       # remove duplicate rows
+  filter(occurrence == "Present" | is.na(occurrence))                 # keep records where the species is present
+
+# Blank Conservation Status values stay as NA (not recoded to "Not Listed")
+cat("Conservation Status NA:", sum(is.na(species$conservation_status)),
+    sprintf("(%.1f%%)\n", 100 * mean(is.na(species$conservation_status))))
+species |> count(conservation_status, sort = TRUE)
+
+# Group non-missing statuses into broader categories (NA stays NA)
+species <- species |>
+  mutate(
+    status_group = case_when(
+      is.na(conservation_status)                                  ~ NA_character_,
+      str_detect(str_to_lower(conservation_status), "extinct")    ~ "Extinct",
+      str_detect(str_to_lower(conservation_status), "endangered") ~ "Endangered",
+      str_detect(str_to_lower(conservation_status), "threatened") ~ "Threatened",
+      str_detect(str_to_lower(conservation_status), "recovery")   ~ "In Recovery",
+      str_detect(str_to_lower(conservation_status), "concern")    ~ "Species of Concern",
+      TRUE                                                        ~ "Other / Under Review"
+    ),
+    has_status = !is.na(conservation_status)   # TRUE if the species has any conservation status
+  )
+
+# Check: do all park names in species appear in parks?
+species |> distinct(park_name) |> anti_join(parks, by = "park_name")
+
+# One row per park: richness and conservation-status counts
+park_stats <- species |>
+  group_by(park_name) |>
+  summarise(
+    n_species     = n_distinct(scientific_name),
+    n_with_status = n_distinct(scientific_name[has_status]),
+    n_endangered  = n_distinct(scientific_name[status_group %in% "Endangered"]),
+    .groups = "drop"
+  ) |>
+  mutate(pct_with_status = 100 * n_with_status / n_species) |>
+  left_join(parks, by = "park_name") |>
+  mutate(species_per_1000_acres = n_species / (acres / 1000))
+```
+
+
+```{r}
+top_parks <- park_stats |>
+  slice_max(n_species, n = 15, with_ties = FALSE) |>
+  arrange(n_species)
+
+species |>
+  semi_join(top_parks, by = "park_name") |>
+  filter(!is.na(status_group)) |>
+  group_by(park_name, status_group) |>
+  summarise(
+    n_species = n_distinct(scientific_name),
+    .groups = "drop"
+  ) |>
+  mutate(
+    park_name = factor(park_name, levels = top_parks$park_name)
+  ) |>
+  ggplot(aes(x = n_species, y = park_name,
+             fill = status_group)) +
+  geom_col(width = 0.7) +
+  scale_y_discrete(
+    labels = function(x) stringr::str_remove(x, " National Park$")
+  ) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(values = c(
+    "Endangered" = "#c44e52",
+    "Threatened" = "#e6ab54",
+    "In Recovery" = "#4c956c",
+    "Other / Under Review" = "#8c8c8c",
+    "Species of Concern" = "#8fb4ce"
+  )) +
+  labs(
+    title = "Conservation Status Across the Top 15 Parks",
+    subtitle = paste(
+      "Death Valley has the most species with recorded conservation statuses;",
+      "Hawai'i Volcanoes and Haleakala have high proportions of endangered species.",
+      sep = "\n"
+    ),
+    x = "Number of recorded species",
+    y = NULL,
+    fill = NULL,
+    caption = "Source: National Park Biodiversity Data"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title.position = "plot",
+    plot.title = element_text(face = "bold", hjust = 0),
+    plot.subtitle = element_text(size = 10, hjust = 0),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      size = 8,
+      color = "gray50",
+      hjust = 0,
+      margin = margin(t = 12)
+    ),
+    axis.title.x = element_text(hjust = 0),
+    axis.text.y = element_text(size = 9, hjust = 0),
+    legend.position = "bottom",
+    legend.location = "panel",
+    legend.justification = "center",
+    legend.box.just = "center",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank()
+  ) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE))
+```
 
