@@ -108,21 +108,120 @@ lower48_y <- c(24, 50)
 
 
 ```{r}
-pal <- colorNumeric("viridis", domain = park_sf$n_species)   # color palette for species richness
+
+
+region_colors <- c(
+  "Appalachians"            = "#AECFB0",
+  "Great Plains"            = "#F6EFC8",
+  "Rocky Mountains"         = "#DED2E9",
+  "Sierra Nevada / Cascades" = "#C6E2EA",
+  "Southwestern deserts"    = "#EFDECA"
+)
+
+# Each row is one vertex, in longitude–latitude order.
+make_polygon <- function(coords) {
+  st_polygon(list(rbind(coords, coords[1, , drop = FALSE])))
+}
+
+regions <- st_sf(
+  region = c(
+    "Appalachians",
+    "Great Plains",
+    "Rocky Mountains",
+    "Sierra Nevada / Cascades",
+    "Sierra Nevada / Cascades",
+    "Southwestern deserts"
+  ),
+  geometry = st_sfc(
+    # Appalachians
+    make_polygon(rbind(
+      c(-87.5, 33.4), c(-85.2, 35.8), c(-83.0, 38.3),
+      c(-80.1, 41.8), c(-75.5, 43.8), c(-71.2, 47.1),
+      c(-68.0, 46.8), c(-72.7, 42.3), c(-77.5, 39.6),
+      c(-81.5, 36.3), c(-84.5, 33.2)
+    )),
+    # Great Plains
+    make_polygon(rbind(
+      c(-112.0, 49.0), c(-97.0, 49.0), c(-97.0, 45.5),
+      c(-95.5, 40.5), c(-97.3, 35.0), c(-99.6, 30.2),
+      c(-103.3, 31.3), c(-104.5, 35.1), c(-105.0, 39.8),
+      c(-105.8, 43.0), c(-108.8, 46.3)
+    )),
+    # Rocky Mountains
+    make_polygon(rbind(
+      c(-116.7, 49.0), c(-112.0, 49.0), c(-111.0, 46.7),
+      c(-108.0, 44.4), c(-105.8, 41.9), c(-104.8, 39.8),
+      c(-105.4, 35.4), c(-108.0, 35.7), c(-109.3, 38.2),
+      c(-111.7, 40.5), c(-114.0, 43.4), c(-116.0, 46.3)
+    )),
+    # Cascades
+    make_polygon(rbind(
+      c(-122.3, 49.0), c(-120.3, 49.0), c(-120.1, 46.5),
+      c(-121.0, 44.2), c(-121.0, 41.0), c(-122.4, 40.3),
+      c(-123.0, 42.0), c(-122.5, 44.5), c(-122.5, 47.2)
+    )),
+    # Sierra Nevada
+    make_polygon(rbind(
+      c(-122.1, 40.1), c(-120.5, 40.2), c(-119.5, 38.7),
+      c(-118.1, 37.0), c(-117.8, 35.4), c(-119.0, 35.0),
+      c(-120.2, 36.8), c(-121.3, 38.3)
+    )),
+    # Southwestern deserts
+    make_polygon(rbind(
+      c(-118.1, 36.8), c(-116.0, 37.6), c(-113.4, 36.9),
+      c(-112.0, 35.2), c(-111.1, 33.8), c(-108.3, 34.0),
+      c(-106.4, 35.3), c(-104.0, 32.5), c(-103.6, 29.6),
+      c(-106.5, 31.8), c(-108.2, 31.3), c(-111.1, 31.3),
+      c(-114.8, 32.5), c(-116.0, 32.6), c(-117.6, 34.2)
+    )),
+    crs = 4326
+  )
+)
+
+regions$fill_color <- unname(region_colors[regions$region])
+
+pal <- colorNumeric("viridis", domain = park_sf$n_species)
 
 leaflet(park_sf) |>
   addProviderTiles("OpenStreetMap.Mapnik") |>
-  addCircleMarkers(
-    lng = ~longitude, lat = ~latitude,
-    radius = ~sqrt(n_species) / 3,                            # circle size scales with richness
-    color = ~pal(n_species), fillOpacity = 0.8, stroke = FALSE,
-    popup = ~paste0("<b>", park_name, "</b><br>",             # click a circle to see details
-                    "Species: ", n_species, "<br>",
-                    "With status: ", n_with_status,
-                    " (", round(pct_with_status, 1), "%)<br>",
-                    "Not native: ", round(pct_not_native, 1), "%")
+  addMapPane("regions", zIndex = 410) |>
+  addMapPane("parks", zIndex = 420) |>
+  addPolygons(
+    data = regions,
+    fillColor = ~fill_color,
+    fillOpacity = 0.5,
+    stroke = FALSE,
+    options = pathOptions(pane = "regions", interactive = FALSE)
   ) |>
-  addLegend(pal = pal, values = ~n_species, title = "Species")
+  addCircleMarkers(
+    lng = ~longitude,
+    lat = ~latitude,
+    radius = ~sqrt(n_species) / 3,
+    color = ~pal(n_species),
+    fillOpacity = 0.8,
+    stroke = FALSE,
+    options = pathOptions(pane = "parks"),
+    popup = ~paste0(
+      "<b>", park_name, "</b><br>",
+      "Species: ", n_species, "<br>",
+      "With status: ", n_with_status,
+      " (", round(pct_with_status, 1), "%)<br>",
+      "Not native: ", round(pct_not_native, 1), "%"
+    )
+  ) |>
+  addLegend(
+    position = "bottomleft",
+    colors = unname(region_colors),
+    labels = names(region_colors),
+    title = "Geographic region",
+    opacity = 0.8
+  ) |>
+  addLegend(
+    position = "bottomright",
+    pal = pal,
+    values = ~n_species,
+    title = "Species"
+  )
 ```
 
 
