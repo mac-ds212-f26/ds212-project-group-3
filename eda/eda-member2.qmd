@@ -9,6 +9,7 @@ library(tidyverse)
 library(readr)
 library(dplyr)
 library(ggplot2)
+library(sf)
 ```
 
 
@@ -164,5 +165,121 @@ species |>
     panel.grid.minor = element_blank()
   ) +
   guides(fill = guide_legend(nrow = 2, byrow = TRUE))
+```
+```{r}
+park_sf <- park_stats |>
+  filter(!is.na(latitude), !is.na(longitude)) |>
+  st_as_sf(coords = c("longitude", "latitude"), crs = 4326, remove = FALSE)
+
+#state boundaries as the base map (from the maps package)
+us_states_sf <- st_as_sf(maps::map("state", plot = FALSE, fill = TRUE))
+if (is.na(st_crs(us_states_sf))) us_states_sf <- st_set_crs(us_states_sf, 4326)   # set CRS if missing
+us_states_sf <- st_transform(us_states_sf, crs = st_crs(park_sf))                 # match the parks' CRS
+
+# Convert longitude/latitude pairs into a closed polygon
+make_polygon <- function(coords) {
+  xy <- matrix(coords, ncol = 2, byrow = TRUE)
+  st_polygon(list(rbind(xy, xy[1, , drop = FALSE])))
+}
+
+# Approximate region outlines
+region_polygons <- list(
+  "Appalachians" = make_polygon(c(
+    -87.5, 33, -85.5, 32.5, -82.5, 35, -79.5, 37.5,
+    -76, 40, -73, 42, -69, 45, -69.5, 47,
+    -72, 46, -75, 43.5, -78.5, 41, -81.5, 39,
+    -84, 36.5
+  )),
+
+  "Rocky Mountains" = make_polygon(c(
+    -116, 49, -112, 49, -109, 46, -105, 41,
+    -104.5, 37, -105, 33, -107.5, 33, -109, 37,
+    -111, 41, -114, 45
+  )),
+
+  "Sierra Nevada / Cascades" = make_polygon(c(
+    -122.5, 49, -120.5, 49, -120.5, 45, -120, 42,
+    -118, 38, -117.5, 36, -119, 35.5, -121, 39,
+    -122.5, 43, -123, 46
+  )),
+
+  "Southwestern deserts" = make_polygon(c(
+    -117, 37, -114, 37, -111, 35, -108, 33,
+    -104, 32, -103, 29, -106, 29, -111, 31.3,
+    -114.7, 32.7, -116.5, 34
+  )),
+
+  "Great Plains" = make_polygon(c(
+    -111, 49, -100, 49, -97, 46, -96, 41,
+    -97, 36, -99, 29, -103, 29, -104, 35,
+    -105, 40, -108, 45
+  ))
+)
+
+regions_sf <- st_sf(
+  region = names(region_polygons),
+  geometry = st_sfc(unname(region_polygons), crs = 4326)
+) |>
+  st_transform(st_crs(park_sf))
+
+region_colors <- c(
+  "Appalachians" = "forestgreen",
+  "Rocky Mountains" = "#AA88CC",
+  "Sierra Nevada / Cascades" = "#70B8D0",
+  "Southwestern deserts" = "#D9AF70",
+  "Great Plains" = "#E6D36A"
+)
+
+ggplot() +
+  # White land background
+  geom_sf(
+    data = us_states_sf,
+    fill = "white", color = NA
+  ) +
+  # Geographic regions
+  geom_sf(
+    data = regions_sf,
+    aes(fill = region),
+    color = NA, alpha = 0.20
+  ) +
+  # State outlines above the shading
+  geom_sf(
+    data = us_states_sf,
+    fill = NA, color = "grey60", linewidth = 0.25
+  ) +
+  # Park observations
+  geom_sf(
+    data = park_sf,
+    aes(size = n_species, color = n_species),
+    alpha = 0.8
+  ) +
+  scale_fill_manual(
+    name = "Geographic region",
+    values = region_colors
+  ) +
+  scale_color_viridis_c(guide = "legend") +
+  coord_sf(
+    xlim = c(-125, -66),
+    ylim = c(24, 50)
+  ) +
+  labs(
+    title = "Species richness across U.S. national parks",
+    caption = "Shaded regions are approximate and may overlap.",
+    color = "Species",
+    size = "Species"
+  ) +
+  guides(
+    fill = guide_legend(
+      order = 2, nrow = 2,
+      override.aes = list(alpha = 0.4)
+    ),
+    color = guide_legend(order = 1),
+    size = guide_legend(order = 1)
+  ) +
+  theme_void() +
+  theme(
+    legend.position = "bottom",
+    legend.box = "vertical"
+  )
 ```
 
