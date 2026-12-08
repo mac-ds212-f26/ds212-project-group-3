@@ -25,7 +25,7 @@ head(np_species)
 dim(np_species)
 ```
 ```{r}
-species_all <- species |>
+species_all <- np_species |>
   select(where(~ !all(is.na(.x)))) |>           # drop columns that are entirely empty
   mutate(across(where(is.character), ~ na_if(str_trim(.x), ""))) |>   
   #trim whitespace; blank strings -> NA
