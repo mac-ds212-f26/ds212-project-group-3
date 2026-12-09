@@ -10,6 +10,12 @@ library(leaflet)
 library(maps)
 ```
 
+# Introduction
+
+U.S. national parks protect natural landscapes and give people a chance to experience them firsthand. From the forests of the Appalachians to the deserts of the Southwest, these parks provide habitats for many kinds of wildlife. The animals people see on a visit are only a small part of what lives there. A park’s species inventory offers a broader view of its wildlife, from familiar animals to species that visitors rarely encounter.
+
+We used animal records from the National Park Service’s NPSpecies database to explore how wildlife differs across parks. We first compared recorded species richness, the number of distinct animal species listed for each park, and examined how it relates to park size. We then looked at which species are native or non-native, how common or rare they are reported to be, and which are of conservation concern.
+
 ```{r}
 parks <- read_csv("data/raw/parks.csv")
 head(parks)
@@ -111,11 +117,11 @@ lower48_y <- c(24, 50)
 
 
 region_colors <- c(
-  "Appalachians"            = "#AECFB0",
-  "Great Plains"            = "#F6EFC8",
-  "Rocky Mountains"         = "#DED2E9",
-  "Sierra Nevada / Cascades" = "#C6E2EA",
-  "Southwestern deserts"    = "#EFDECA"
+  "Appalachians"            = "#5B9964",
+  "Great Plains"            = "#C8AB3A",
+  "Rocky Mountains"         = "#9878B5",
+  "Sierra Nevada / Cascades" = "#549CB4",
+  "Southwestern deserts"    = "#C58E50"
 )
 
 # Each row is one vertex, in longitude–latitude order.
@@ -240,7 +246,11 @@ species |>
     .groups = "drop"
   ) |>
   mutate(
-    park_name = factor(park_name, levels = top_parks$park_name)
+    park_name = forcats::fct_reorder(
+      factor(park_name, levels = top_parks$park_name),
+      n_species,
+      .fun = sum
+    )
   ) |>
   ggplot(aes(x = n_species, y = park_name,
              fill = status_group)) +
