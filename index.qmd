@@ -210,3 +210,124 @@ species |>
   guides(fill = guide_legend(nrow = 2, byrow = TRUE))
 ```
 
+```{r}
+
+animal_categories <- c(
+  "Bird", "Mammal", "Fish", "Reptile", "Amphibian",
+  "Insect", "Invertebrate", "Slug/Snail",
+  "Spider/Scorpion", "Crab/Lobster/Shrimp"
+)
+
+animal_species <- species |>
+  filter(category %in% animal_categories, !is.na(scientific_name))
+
+# Count native and non-native animal species in each park.
+park_counts <- animal_species |>
+  filter(nativeness_group %in% c("Native", "Not Native")) |>
+  distinct(park_name, scientific_name, nativeness_group) |>
+  add_count(park_name, scientific_name, name = "n_labels") |>
+  filter(n_labels == 1) |>
+  group_by(park_name) |>
+  summarise(
+    Native = sum(nativeness_group == "Native"),
+    `Non-native` = sum(nativeness_group == "Not Native"),
+    .groups = "drop"
+  )
+
+# Rank parks separately in each panel.
+top_parks_by_origin <- bind_rows(
+  park_counts |>
+    arrange(desc(Native), park_name) |>
+    slice_head(n = 5) |>
+    mutate(panel = "Top 5 by native species count"),
+  park_counts |>
+    arrange(desc(`Non-native`), park_name) |>
+    slice_head(n = 5) |>
+    mutate(panel = "Top 5 by non-native species count")
+) |>
+  mutate(
+    panel = factor(panel, levels = unique(panel)),
+    park_key = paste(panel, park_name, sep = " | "),
+    park_key = factor(park_key, levels = rev(park_key)),
+    total = Native + `Non-native`
+  )
+
+# Put a count inside its segment only when there is room for the label.
+min_label_width <- 0.07 * max(top_parks_by_origin$total)
+
+bar_data <- top_parks_by_origin |>
+  pivot_longer(
+    cols = c(Native, `Non-native`),
+    names_to = "origin",
+    values_to = "n_species"
+  ) |>
+  mutate(
+    origin = factor(origin, levels = c("Native", "Non-native")),
+    segment_mid = if_else(
+      origin == "Native",
+      n_species / 2,
+      total - n_species / 2
+    )
+  )
+
+outside_labels <- bar_data |>
+  filter(n_species < min_label_width) |>
+  group_by(panel, park_key, total) |>
+  summarise(
+    label = paste(origin, scales::comma(n_species), collapse = " · "),
+    .groups = "drop"
+  )
+
+ggplot(bar_data, aes(x = n_species, y = park_key, fill = origin)) +
+  geom_col(width = 0.7, position = position_stack(reverse = TRUE)) +
+  geom_text(
+    data = filter(bar_data, n_species >= min_label_width),
+    aes(x = segment_mid, label = scales::comma(n_species)),
+    color = "white",
+    size = 3.2
+  ) +
+  geom_text(
+    data = outside_labels,
+    aes(x = total, y = park_key, label = label),
+    inherit.aes = FALSE,
+    hjust = -0.1,
+    size = 3
+  ) +
+  facet_wrap(vars(panel), ncol = 1, scales = "free_y") +
+  scale_y_discrete(
+    labels = function(x) {
+      x |>
+        str_remove("^.*? \\| ") |>
+        str_remove(" National Park$")
+    }
+  ) +
+  scale_x_continuous(
+    labels = scales::label_comma(),
+    expand = expansion(mult = c(0, 0.22))
+  ) +
+  scale_fill_manual(values = c(
+    "Native" = "#3D7A83",
+    "Non-native" = "#B96F43"
+  )) +
+  labs(
+    title = "Native and non-native animal species in the top-ranked parks",
+    x = "Number of recorded animal species",
+    y = NULL,
+    fill = NULL,
+    caption = "Source: National Park Biodiversity Data"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title.position = "plot",
+    plot.title = element_text(face = "bold", size = 16),
+    strip.text = element_text(face = "bold", hjust = 0),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      size = 8, color = "grey50", hjust = 0, margin = margin(t = 12)
+    ),
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+
