@@ -425,4 +425,30 @@ leaflet(park_sf) |>
   addLegend(pal = pal, values = ~n_species, title = "Species")
 ```
 
+```{r}
+pal <- colorNumeric("viridis", domain = park_sf$n_species)   # color palette for species richness
+
+leaflet(park_sf) |>
+  # Basemaps the viewer can switch between: Terrain shows mountains, deserts, forests and plains; Street map is the original map
+  addProviderTiles("Esri.WorldPhysical", group = "Terrain") |>
+  addProviderTiles("OpenStreetMap.Mapnik", group = "Street map") |>
+  addProviderTiles("Esri.WorldImagery", group = "Satellite") |>
+  addCircleMarkers(
+    lng = ~longitude, lat = ~latitude,
+    radius = ~sqrt(n_species) / 3,                            # circle size scales with richness
+    color = ~pal(n_species), fillOpacity = 0.8, stroke = FALSE,
+    group = "Parks",
+    popup = ~paste0("<b>", park_name, "</b><br>",             # click a circle to see details
+                    "Species: ", n_species, "<br>",
+                    "With status: ", n_with_status,
+                    " (", round(pct_with_status, 1), "%)<br>",
+                    "Not native: ", round(pct_not_native, 1), "%")
+  ) |>
+  # Legend and layer switcher on the right side so Alaska (top left) and Hawaii (bottom left) stay visible
+  addLegend(pal = pal, values = ~n_species, title = "Species", position = "bottomright") |>
+  addLayersControl(baseGroups = c("Terrain", "Street map", "Satellite"),
+                   overlayGroups = "Parks",
+                   position = "topright",
+                   options = layersControlOptions(collapsed = FALSE))
+```
 
