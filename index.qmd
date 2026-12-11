@@ -414,7 +414,7 @@ species |>
       margin = margin(t = 12)
     ),
     axis.title.x = element_text(hjust = 0),
-    axis.text.y = element_text(size = 9, hjust = 0),
+    axis.text.y = element_text(size = 9, hjust = 1),
     legend.position = "bottom",
     legend.location = "panel",
     legend.justification = "center",
