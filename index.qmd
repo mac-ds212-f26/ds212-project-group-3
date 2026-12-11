@@ -376,6 +376,19 @@ species |>
       .fun = sum
     )
   ) |>
+  
+  mutate(
+  status_group = factor(
+    status_group,
+    levels = c(
+      "Endangered",
+      "Threatened",
+      "In Recovery",
+      "Other / Under Review",
+      "Species of Concern"
+    )
+  )
+) |>
   ggplot(aes(x = n_species, y = park_name,
              fill = status_group)) +
   geom_col(width = 0.7) +
