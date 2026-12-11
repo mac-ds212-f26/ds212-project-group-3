@@ -2,6 +2,39 @@
 title: "Biodiversity in the U.S. National Parks"
 ---
 
+# Motivation
+What would we miss if we judged a national park’s biodiversity by what we could see on a visit? A species inventory offers a broader view, including species that visitors rarely encounter. We wanted to see how those inventories vary across parks and whether a simple feature like park size could help explain the differences. We also wanted to know what a species total leaves out, especially when parks have different mixes of native and non-native species and different conservation concerns.
+
+These comparisons take place within a history of human relationships with park landscapes. The creation of parks such as Yellowstone involved the removal of Indigenous peoples and restricted access to lands important to Tribal communities. Park boundaries define the units we compare in this report, and they are also the result of historical decisions.
+
+
+# Research Question
+**How does recorded species richness vary across the U.S. national parks?** We used species records from the National Park Service’s National Park Species database to explore how wildlife differs across parks. We first compared recorded species richness, the number of distinct animal species listed for each park, and examined how it relates to park size. We then looked at which species are native or non-native, how common or rare they are reported to be, and which are of conservation concern.
+
+
+# Background
+**Species richness** is the number of distinct species. In this report, recorded richness refers to species listed for a park. **Occurrence** describes the evidence that a species lives or lived in that park. **Reported abundance** describes how common a species is at a site or how often it may be encountered in suitable habitat and season. A park can have a long species list even if many of its species are rarely encountered.
+
+A **native** species occurs naturally in the park or region. A **non-native** species occurs there through human introduction, deliberate or accidental. Nativeness describes how a species came to occur in a place. Conservation status describes a different attribute, captured in the dataset by labels such as Threatened, Endangered, and Species of Concern.
+
+
+# Data
+## Collection
+The National Park Service (NPS) maintains NPSpecies to help staff and researchers document what lives in parks and inform management. As part of its initial national inventory effort, scientists surveyed vertebrates and vascular plants in more than 280 park units between 2000 and 2010. NPSpecies draws on evidence such as field observations, documents, and museum specimens, and the records are updated as evidence changes. The 2000–2010 period describes that inventory effort. The project files reflect a snapshot of the database, and the dataset documentation available for this report gives no common observation date for the records used here.
+
+## Acquisition
+We got the two dataset (park.csv and species.csv) that used the Biodiversity in National Parks dataset from Kaggle, which pairs NPSpecies records with park information. 
+
+## Understanding
+The first dataset we used is the park dataset, which has 56 national parks recorded. In this dataset, there are Park Name and State, Area in Acres, Latitude, and Longitude variables. The second dataset we used is the species dataset that has 119,248 species records. In this dataset, there are Scientific Name, Common Names, Category, Family, Record Status, Occurrence, and Nativeness. The same species can appear in multiple parks, so the number of records includes repeated species across parks.
+
+### Cleaning
+We standardized column names in both dataset and removed species columns that contained only missing values. We trimmed whitespace in the species records, converted blank strings to missing values, and removed exact duplicate rows. We examined the raw occurrence, nativeness, and conservation-status labels before grouping them. Blank conservation-status and nativeness values stayed missing. We grouped other unrecognized conservation-status labels under Other / Under Review and other nativeness labels under Unknown.
+
+For the main analysis, we kept records marked Present and records with a blank occurrence field. We kept a separate copy of the cleaned data with all occurrence categories for checking inventory coverage. To calculate recorded richness, we counted distinct scientific names within each park. We used the same unit for the counts of species with a recorded conservation status, species labeled Endangered, and species identified as non-native. The map’s percentages for recorded status and non-native species each use total recorded richness as the denominator.
+
+We checked for unmatched park names before joining the species summaries to the park table for acreage and coordinates. For mapping, we used parks with both latitude and longitude to create one point per park. The static maps cover the contiguous United States. The project’s interactive Leaflet map also includes parks in Alaska and Hawaiʻi.
+
 ```{r}
 library(tidyverse)
 library(ggplot2)
@@ -10,13 +43,8 @@ library(leaflet)
 library(maps)
 ```
 
-# Introduction
 
-Many U.S. national parks are on the ancestral lands of Indigenous peoples. The creation of some parks displaced Indigenous communities or restricted their access to lands they continue to have ties to today. These lands also support a wide range of wildlife, much of which visitors rarely see. Park species inventories offer a full picture of the animals recorded in each national parks.
-
-We used animal records from the National Park Service’s National Park Species database to explore how wildlife differs across parks. We first compared recorded species richness, the number of distinct animal species listed for each park, and examined how it relates to park size. We then looked at which species are native or non-native, how common or rare they are reported to be, and which are of conservation concern.
-
-```{r}
+```{r ,include = FALSE}
 parks <- read_csv("data/raw/parks.csv")
 head(parks)
 dim(parks)
@@ -29,12 +57,9 @@ dim(species)
 clean_nm <- function(x) tolower(gsub("^_|_$", "", gsub("[^A-Za-z0-9]+", "_", x)))
 names(parks)   <- clean_nm(names(parks))
 names(species) <- clean_nm(names(species))
-
 ```
 
-
-
-```{r}
+```{r, include = FALSE}
 species_all <- species |>
   select(where(~ !all(is.na(.x)))) |>
   mutate(across(where(is.character), ~ na_if(str_trim(.x), ""))) |>
@@ -84,7 +109,7 @@ park_stats <- species |>
   left_join(parks, by = "park_name") |>
   mutate(species_per_1000_acres = n_species / (acres / 1000))
 ```
-### Convert parks to sf point data 
+
 ```{r}
 # convert parks to sf point data (longitude/latitude, CRS 4326)
 park_sf <- park_stats |>
@@ -183,11 +208,40 @@ outside_labels <- bar_data |>
     label = paste0(segment, " ", scales::comma(n_species), collapse = "\n"),
     .groups = "drop"
   )
-
 ```
 
 
-### Interactive Map
+# Data Insights
+
+**1. Species Richness across the U.S. National Parks and Distribution**
+Great Smoky Mountains National Park has the most species, with 6,070 recorded species. Redwood follows closely with 5,828, and Shenandoah is third with 4,216. The drop from Redwood to Shenandoah is much larger than the gap between the first two parks.
+
+```{r}
+top15 <- park_stats |> 
+  slice_max(n_species, n = 15, with_ties = FALSE) |>
+  mutate(park_short = str_remove(park_name, " National Park"))
+
+ggplot(top15, aes(x = reorder(park_short, n_species), y = n_species)) +
+  geom_col(fill = "#2a7f62") +
+  geom_text(aes(label = n_species), hjust = -0.15, size = 3.5) +
+  scale_y_continuous(expand = expansion(mult = c(0, .12))) +
+  coord_flip() +
+  labs(title = "Top 15 Parks by Species Richness",
+       subtitle = "Great Smoky Mountains National Park has the most different species of 6070",
+       x = NULL,
+       y = "Number of distinct species",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
+```
+
+Putting the parks on a map shows that long species lists occur in different settings, including the southern Appalachians and the Pacific Coast. Larger and lighter-colored circles represent parks with more recorded species. Users can click on each park to view additional information, including species richness, the percentage of non-native species, and conservation status information. The terrain layer provides geographic context and raises a question for later analysis. Could elevation range, climate, or habitat diversity help explain why some parks record so many species? The National Park Service documents distinct vegetation communities at different elevations and aspects in the Smokies. 
+
 ```{r}
 pal <- colorNumeric("viridis", domain = park_sf$n_species)   # color palette for species richness
 
@@ -195,7 +249,6 @@ leaflet(park_sf) |>
   # Basemaps the viewer can switch between: Terrain shows mountains, deserts, forests and plains; Street map is the original map
   addProviderTiles("Esri.WorldPhysical", group = "Terrain") |>
   addProviderTiles("OpenStreetMap.Mapnik", group = "Street map") |>
-  addProviderTiles("Esri.WorldImagery", group = "Satellite") |>
   addCircleMarkers(
     lng = ~longitude, lat = ~latitude,
     radius = ~sqrt(n_species) / 3,                            # circle size scales with richness
@@ -209,11 +262,97 @@ leaflet(park_sf) |>
   ) |>
   # Legend and layer switcher on the right side so Alaska (top left) and Hawaii (bottom left) stay visible
   addLegend(pal = pal, values = ~n_species, title = "Species", position = "bottomright") |>
-  addLayersControl(baseGroups = c("Terrain", "Street map", "Satellite"),
+  addLayersControl(baseGroups = c( "Street map", "Terrain"),
                    overlayGroups = "Parks",
                    position = "topright",
                    options = layersControlOptions(collapsed = FALSE))
 ```
+
+**2. Larger parks tend to have longer lists, with many exceptions**
+We might expect larger parks to support more species because they provide more space and potentially a greater variety of habitats. This is the plot of park area vs recorded species, using a log scale on both axes because of the large variation of park sizes. Although we can see there’s a positive relationship, the points are scattered around. Some smaller parks actually have more recorded species than much larger ones. For example, Redwood ranks second for recorded richness even though several parks farther to the right have much more acreage. So our future work can explore other factors that related to species richness other than park size.
+
+```{r}
+rho <- cor(park_stats$acres, park_stats$n_species, method = "spearman", use = "complete.obs")
+
+park_stats |>
+  filter(!is.na(acres)) |>
+  ggplot(aes(acres, n_species)) +
+  geom_point(alpha = .8, color = "#2a7f62", size = 5) +
+  geom_smooth(method = "lm", se = FALSE, color = "grey40", linewidth = .6) +
+  scale_x_log10() + scale_y_log10() +
+  labs(title = "Park Size vs. Species Richness",
+       subtitle = "There is a postive correlation between park size and species richness",
+       x = "Park area (acres, log scale)", y = "Distinct species (log scale)",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
+```
+
+
+```{r}
+ggplot(bar_data, aes(x = n_species, y = park_key, fill = segment)) +
+  geom_col(width = 0.72, position = position_stack(reverse = TRUE)) +
+  geom_text(
+    data = filter(bar_data, n_species >= min_label_width),
+    aes(x = segment_mid, label = scales::comma(n_species)),
+    color = "#172630",
+    size = 3
+  ) +
+  geom_text(
+    data = outside_labels,
+    aes(x = total, y = park_key, label = label),
+    inherit.aes = FALSE,
+    hjust = -0.08,
+    size = 2.7,
+    lineheight = 0.95
+  ) +
+  facet_wrap(vars(panel), ncol = 1, scales = "free_y") +
+  scale_y_discrete(
+    labels = function(x) {
+      x |>
+        str_remove("^.*? \\| ") |>
+        str_remove(" National Park$")
+    }
+  ) +
+  scale_x_continuous(
+    labels = scales::label_comma(),
+    expand = expansion(mult = c(0, 0.26))
+  ) +
+  scale_fill_manual(values = c(
+    "Native animals"     = "#64A5C7",
+    "Native plants"      = "#B8DCEB",
+    "Non-native animals" = "#D98A4B",
+    "Non-native plants"  = "#F3C393"
+  )) +
+  labs(
+    title = "Native and Non-native Animals and Plants in Top-ranked Parks",
+    x = "Number of recorded species",
+    y = NULL,
+    fill = NULL,
+    caption = "Source: National Park Biodiversity Data"
+  ) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title.position = "plot",
+    plot.title = element_text(face = "bold", size = 16),
+    strip.text = element_text(face = "bold", hjust = 0),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      size = 8, color = "grey50", hjust = 0, margin = margin(t = 12)
+    ),
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+
+
 
 ```{r}
 top_parks <- park_stats |>
@@ -285,61 +424,3 @@ species |>
   guides(fill = guide_legend(nrow = 2, byrow = TRUE))
 ```
 
-
-```{r}
-ggplot(bar_data, aes(x = n_species, y = park_key, fill = segment)) +
-  geom_col(width = 0.72, position = position_stack(reverse = TRUE)) +
-  geom_text(
-    data = filter(bar_data, n_species >= min_label_width),
-    aes(x = segment_mid, label = scales::comma(n_species)),
-    color = "#172630",
-    size = 3
-  ) +
-  geom_text(
-    data = outside_labels,
-    aes(x = total, y = park_key, label = label),
-    inherit.aes = FALSE,
-    hjust = -0.08,
-    size = 2.7,
-    lineheight = 0.95
-  ) +
-  facet_wrap(vars(panel), ncol = 1, scales = "free_y") +
-  scale_y_discrete(
-    labels = function(x) {
-      x |>
-        str_remove("^.*? \\| ") |>
-        str_remove(" National Park$")
-    }
-  ) +
-  scale_x_continuous(
-    labels = scales::label_comma(),
-    expand = expansion(mult = c(0, 0.26))
-  ) +
-  scale_fill_manual(values = c(
-    "Native animals"     = "#64A5C7",
-    "Native plants"      = "#B8DCEB",
-    "Non-native animals" = "#D98A4B",
-    "Non-native plants"  = "#F3C393"
-  )) +
-  labs(
-    title = "Native and Non-native Animals and Plants in Top-ranked Parks",
-    x = "Number of recorded species",
-    y = NULL,
-    fill = NULL,
-    caption = "Source: National Park Biodiversity Data"
-  ) +
-  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
-  theme_minimal(base_size = 12) +
-  theme(
-    plot.title.position = "plot",
-    plot.title = element_text(face = "bold", size = 16),
-    strip.text = element_text(face = "bold", hjust = 0),
-    plot.caption.position = "plot",
-    plot.caption = element_text(
-      size = 8, color = "grey50", hjust = 0, margin = margin(t = 12)
-    ),
-    panel.grid.major.y = element_blank(),
-    panel.grid.minor = element_blank(),
-    legend.position = "bottom"
-  )
-```
