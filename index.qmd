@@ -355,6 +355,7 @@ ggplot(bar_data, aes(x = n_species, y = park_key, fill = segment)) +
 
 
 
+
 ```{r}
 top_parks <- park_stats |>
   slice_max(n_species, n = 15, with_ties = FALSE) |>
@@ -424,6 +425,53 @@ species |>
   ) +
   guides(fill = guide_legend(nrow = 2, byrow = TRUE))
 ```
+
+
+Looking more closely at the various animal and plant categories across all national parks alongside the records of said animal or plant. While the majority of all records are marked Present, meaning confirmed to be in the park, there are a large number of records that are not confirmed, especially in the more populous animal categories. This provides meaningful information on how researchers should canvas the parks in order to properly take care of species that are not properly recorded. 
+
+```{r}
+
+
+np_species %>%
+  filter(
+    !is.na(Category), Category != "",
+    !is.na(Occurrence), Occurrence != ""
+  ) %>%
+  count(Category, Occurrence) %>%
+  group_by(Category) %>%
+  mutate(total = sum(n)) %>%
+  ungroup() %>%
+  mutate(
+    Category = forcats::fct_reorder(Category, total)
+  ) %>%
+  filter(Category %in%
+    (np_species %>%
+       filter(!is.na(Category), Category != "") %>%
+       count(Category, sort = TRUE) %>%
+       slice_max(n, n = 10) %>%
+       pull(Category))
+  ) %>%
+  ggplot(aes(x = Category, y = n, fill = Occurrence)) +
+  geom_col(width = 0.7) +
+  coord_flip() +
+  labs(
+    title = "Animal Categories by Occurrence Status",
+    subtitle = "Top 10 animal categories, broken down by occurrence",
+    x = "Animal Category",
+    y = "Number of Records",
+    fill = "Occurrence Status"
+  ) +
+  scale_fill_brewer(palette = "Set2") +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 14),
+    legend.position = "bottom",
+    legend.box.margin = margin(l=-100),
+    plot.margin = margin(t = 10, r = 15, b = 25, l = 10)
+  )
+
+```
+
 
 
 # Conclusions
