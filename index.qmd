@@ -424,3 +424,12 @@ species |>
   guides(fill = guide_legend(nrow = 2, byrow = TRUE))
 ```
 
+
+# Conclusions
+Recorded richness varies widely across the parks in this dataset. Great Smoky Mountains, Redwood, and Yellowstone are the top three species richness national parks and park area has a positive association with richness overall. The spread around that trend and the differences in species composition show why the question matters. A richness count tells us how many kinds of species are listed. Nativeness and conservation status tell us more about which species make up those totals and what conservation questions the inventories can help us ask.
+
+
+# Limitations and Future Directions
+Our datasets have two limitations. Firstly, Species lists are work in progress, so species that aren't on the lists doesn't mean they are not in those national parks. Second, recorded species richness captures only one aspect of biodiversity. It counts how many distinct animal species are listed for each park, giving a species reported as rare the same weight as one reported as common. A park can have high recorded species richness even while some native populations are declining or habitats are deteriorating. Our richness comparisons therefore show how recorded animal diversity varies across parks, while assessing ecosystem health would require additional 
+factors that would have impacts on population trends and habitat condition.
+
