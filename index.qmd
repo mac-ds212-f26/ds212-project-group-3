@@ -268,6 +268,7 @@ leaflet(park_sf) |>
                    options = layersControlOptions(collapsed = FALSE))
 ```
 
+
 **2. Larger parks tend to have longer lists, with many exceptions**
 We might expect larger parks to support more species because they provide more space and potentially a greater variety of habitats. This is the plot of park area vs recorded species, using a log scale on both axes because of the large variation of park sizes. Although we can see there’s a positive relationship, the points are scattered around. Some smaller parks actually have more recorded species than much larger ones. For example, Redwood ranks second for recorded richness even though several parks farther to the right have much more acreage. So our future work can explore other factors that related to species richness other than park size.
 
@@ -432,4 +433,6 @@ Recorded richness varies widely across the parks in this dataset. Great Smoky Mo
 # Limitations and Future Directions
 Our datasets have two limitations. Firstly, Species lists are work in progress, so species that aren't on the lists doesn't mean they are not in those national parks. Second, recorded species richness captures only one aspect of biodiversity. It counts how many distinct animal species are listed for each park, giving a species reported as rare the same weight as one reported as common. A park can have high recorded species richness even while some native populations are declining or habitats are deteriorating. Our richness comparisons therefore show how recorded animal diversity varies across parks, while assessing ecosystem health would require additional 
 factors that would have impacts on population trends and habitat condition.
+
+For future research, we would like to look beyond park size and explore how **environmental factors**, such as climate, elevation, and habitat diversity, may help explain differences in species richness. The patterns we observed in Hawaiʻi also raise questions about the relationship between non-native species and conservation concerns. Finally, incorporating ongoing and historical data and accounting for differences in sampling effort could help us better understand how biodiversity changes over time.
 
