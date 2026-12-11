@@ -30,57 +30,44 @@ clean_nm <- function(x) tolower(gsub("^_|_$", "", gsub("[^A-Za-z0-9]+", "_", x))
 names(parks)   <- clean_nm(names(parks))
 names(species) <- clean_nm(names(species))
 
-glimpse(parks)
-glimpse(species)
 ```
+
+
 
 ```{r}
 species_all <- species |>
-  select(where(~ !all(is.na(.x)))) |>           # drop columns that are entirely empty
-  mutate(across(where(is.character), ~ na_if(str_trim(.x), ""))) |>   
-  #trim whitespace; blank strings -> NA
-  distinct()                                    # remove duplicate rows
-
-# Look at the values of the variables we use (check these before trusting the groupings below)
-species_all |> count(occurrence, sort = TRUE)
-species_all |> count(nativeness, sort = TRUE)
-species_all |> count(conservation_status, sort = TRUE)
-
-# Blank Conservation Status values stay as NA (not recoded to "Not Listed")
-cat("Conservation Status NA:", sum(is.na(species_all$conservation_status)),
-    sprintf("(%.1f%%)\n", 100 * mean(is.na(species_all$conservation_status))))
+  select(where(~ !all(is.na(.x)))) |>
+  mutate(across(where(is.character), ~ na_if(str_trim(.x), ""))) |>
+  distinct()
 
 species_all <- species_all |>
   mutate(
     # Conservation status groups (NA stays NA)
-    status_group= case_when(
-      is.na(conservation_status)                                  ~ NA_character_,
-      str_detect(str_to_lower(conservation_status), "extinct")    ~ "Extinct",
+    status_group = case_when(
+      is.na(conservation_status)                               ~ NA_character_,
+      str_detect(str_to_lower(conservation_status), "extinct") ~ "Extinct",
       str_detect(str_to_lower(conservation_status), "endangered") ~ "Endangered",
       str_detect(str_to_lower(conservation_status), "threatened") ~ "Threatened",
-      str_detect(str_to_lower(conservation_status), "recovery")   ~ "In Recovery",
-      str_detect(str_to_lower(conservation_status), "concern")    ~ "Species of Concern",
-      TRUE                                                        ~ "Other / Under Review"
+      str_detect(str_to_lower(conservation_status), "recovery") ~ "In Recovery",
+      str_detect(str_to_lower(conservation_status), "concern") ~ "Species of Concern",
+      TRUE ~ "Other / Under Review"
     ),
     has_status = !is.na(conservation_status),
-    # Nativeness groups (NA stays NA). "Not Native" must be checked before "Native".
+
+    # Nativeness groups (NA stays NA)
     nativeness_group = case_when(
-      is.na(nativeness)                                  ~ NA_character_,
+      is.na(nativeness) ~ NA_character_,
       str_detect(str_to_lower(nativeness), "not native") ~ "Not Native",
-      str_detect(str_to_lower(nativeness), "native")     ~ "Native",
-      TRUE                                               ~ "Unknown"
+      str_detect(str_to_lower(nativeness), "native") ~ "Native",
+      TRUE ~ "Unknown"
     )
   )
 
-# Main analysis data: records where the species is present (or occurrence is blank).
-# species_all keeps every Occurrence value so we can plot data quality in 3.10.
+# Main analysis data: present species or blank occurrence
 species <- species_all |>
   filter(occurrence == "Present" | is.na(occurrence))
 
-# Check: do all park names in species appear in parks?
-species |> distinct(park_name) |> anti_join(parks, by = "park_name")
-
-# One row per park: richness, conservation-status and nativeness counts
+# One row per park
 park_stats <- species |>
   group_by(park_name) |>
   summarise(
@@ -90,10 +77,12 @@ park_stats <- species |>
     n_not_native = n_distinct(scientific_name[nativeness_group %in% "Not Native"]),
     .groups = "drop"
   ) |>
-  mutate(pct_with_status = 100 * n_with_status / n_species,
-         pct_not_native = 100 * n_not_native / n_species) |>
+  mutate(
+    pct_with_status = 100 * n_with_status / n_species,
+    pct_not_native = 100 * n_not_native / n_species
+  ) |>
   left_join(parks, by = "park_name") |>
-  mutate(species_per_1000_acres= n_species / (acres / 1000))
+  mutate(species_per_1000_acres = n_species / (acres / 1000))
 ```
 ### Convert parks to sf point data 
 ```{r}
@@ -113,6 +102,16 @@ lower48_y <- c(24, 50)
 ```
 
 ```{r}
+animal_categories <- c(
+  "Mammal",
+  "Bird",
+  "Reptile",
+  "Amphibian",
+  "Fish",
+  "Insect",
+  "Invertebrate"
+)
+
 segment_levels <- c(
   "Native animals", "Native plants",
   "Non-native animals", "Non-native plants"
@@ -120,25 +119,25 @@ segment_levels <- c(
 
 park_counts <- species |>
   mutate(
-    big_group = case_when(
+    taxon_group = case_when(
       category %in% animal_categories ~ "animals",
       category %in% c("Vascular Plant", "Nonvascular Plant") ~ "plants"
     )
   ) |>
   filter(
     !is.na(scientific_name),
-    !is.na(big_group),
+    !is.na(taxon_group),
     nativeness_group %in% c("Native", "Not Native")
   ) |>
-  distinct(park_name, scientific_name, nativeness_group, big_group) |>
+  distinct(park_name, scientific_name, nativeness_group, taxon_group) |>
   add_count(park_name, scientific_name, name = "n_labels") |>
   filter(n_labels == 1) |>
   group_by(park_name) |>
   summarise(
-    `Native animals` = sum(nativeness_group == "Native" & big_group == "animals"),
-    `Native plants` = sum(nativeness_group == "Native" & big_group == "plants"),
-    `Non-native animals` = sum(nativeness_group == "Not Native" & big_group == "animals"),
-    `Non-native plants` = sum(nativeness_group == "Not Native" & big_group == "plants"),
+    `Native animals` = sum(nativeness_group == "Native" & taxon_group == "animals"),
+    `Native plants` = sum(nativeness_group == "Native" & taxon_group == "plants"),
+    `Non-native animals` = sum(nativeness_group == "Not Native" & taxon_group == "animals"),
+    `Non-native plants` = sum(nativeness_group == "Not Native" & taxon_group == "plants"),
     .groups = "drop"
   ) |>
   mutate(
@@ -184,6 +183,7 @@ outside_labels <- bar_data |>
     label = paste0(segment, " ", scales::comma(n_species), collapse = "\n"),
     .groups = "drop"
   )
+
 ```
 
 
@@ -322,7 +322,7 @@ ggplot(bar_data, aes(x = n_species, y = park_key, fill = segment)) +
     "Non-native plants"  = "#F3C393"
   )) +
   labs(
-    title = "Native and non-native animals and plants in top-ranked parks",
+    title = "Native and Non-native Animals and Plants in Top-ranked Parks",
     x = "Number of recorded species",
     y = NULL,
     fill = NULL,
