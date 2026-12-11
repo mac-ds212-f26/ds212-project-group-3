@@ -12,7 +12,7 @@ library(leaflet)
 ```
 
 # Import data
-```{r}
+```{r, include=FALSE}
 parks <- read_csv("../data/raw/parks.csv")
 head(parks)
 dim(parks)
@@ -25,9 +25,6 @@ dim(species)
 clean_nm <- function(x) tolower(gsub("^_|_$", "", gsub("[^A-Za-z0-9]+", "_", x)))
 names(parks)   <- clean_nm(names(parks))
 names(species) <- clean_nm(names(species))
-
-glimpse(parks)
-glimpse(species)
 ```
 
 ## Data cleaning
@@ -117,9 +114,10 @@ ggplot(park_stats, aes(n_species)) +
 ## Viz 2- Top 15 parks by species richness
 ```{r}
 top15 <- park_stats |> 
-  slice_max(n_species, n = 15, with_ties = FALSE)
+  slice_max(n_species, n = 15, with_ties = FALSE) |>
+  mutate(park_short = str_remove(park_name, " National Park"))
 
-ggplot(top15, aes(x = reorder(park_name, n_species), y = n_species)) +
+ggplot(top15, aes(x = reorder(park_short, n_species), y = n_species)) +
   geom_col(fill = "#2a7f62") +
   geom_text(aes(label = n_species), hjust = -0.15, size = 3.5) +
   scale_y_continuous(expand = expansion(mult = c(0, .12))) +
