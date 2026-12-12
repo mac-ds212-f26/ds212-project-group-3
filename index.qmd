@@ -293,7 +293,10 @@ park_stats |>
         plot.title.position = "plot",
         plot.caption.position = "plot")
 ```
+**3. Top 5 national parks with the most native and non-native species**
+Great Smokey Mountains National Park in North Carolina and Tennessee has the most amount of native animals and plants, at 480 native animals and 1757 native plants, followed by Grand Canyon National Park in Arizona and Yellowstone National Park in Wyoming and Montana. Hawaii Volcanoes National Park has the most amount of non-native animals and plants, at 475 non-native animals and 522 non-native plants, followed by Haleakala National Park, also in Hawaii, and Everglades National Park in Florida. 
 
+These counts cover recorded animal and plant species and exclude fungi and algae, as all fungi and algae are native to the national parks they're found in.
 
 ```{r}
 ggplot(bar_data, aes(x = n_species, y = park_key, fill = segment)) +
@@ -331,18 +334,20 @@ ggplot(bar_data, aes(x = n_species, y = park_key, fill = segment)) +
     "Non-native plants"  = "#F3C393"
   )) +
   labs(
-    title = "Native and Non-native Animals and Plants in Top-ranked Parks",
+    title = "National Parks with The Most Native and Non-native Animals and Plants",
+    subtitle = "Great Smoky Mountains has the most recorded native animals and plants\nHawaiʻi Volcanoes has the most recorded non-native animals and plants",
     x = "Number of recorded species",
     y = NULL,
     fill = NULL,
-    caption = "Source: National Park Biodiversity Data"
+    caption = "Source: National Park Biodiversity Data (Kaggle)\nThe category of animals and plants exclude fungi and algae."
   ) +
   guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
   theme_minimal(base_size = 12) +
   theme(
     plot.title.position = "plot",
-    plot.title = element_text(face = "bold", size = 16),
+    plot.title = element_text(face = "bold", size = 14),
     strip.text = element_text(face = "bold", hjust = 0),
+    plot.subtitle = element_text(size = 10, lineheight = 1.1),
     plot.caption.position = "plot",
     plot.caption = element_text(
       size = 8, color = "grey50", hjust = 0, margin = margin(t = 12)
@@ -352,9 +357,11 @@ ggplot(bar_data, aes(x = n_species, y = park_key, fill = segment)) +
     legend.position = "bottom"
   )
 ```
+Differences in habitat and the history of species introductions may help explain this pattern. In Great Smoky Mountains National Park, changes in elevation, rainfall, and temperature create a range of habitats, from low-elevation forests to cool mountain summits. This variety helps explain why native plants make up such a large share of the park’s recorded species. nps.gov In contrast, human activity has brought many plants and animals to Hawaiʻi that would have been unlikely to reach the isolated islands on their own. Introductions through activities such as ornamental planting may help explain why Hawaiʻi Volcanoes and Haleakalā rank so high for recorded non-native species. Because the chart is based on recorded species, differences in survey effort may also influence the rankings.
 
 
-
+**4. Numbers of recorded species with conservation status across the top 15 parks**
+Death Valley National Park in Utah has the most number of species with recorded conservation status. Hawaii Volcanoes and Haleakala National Parks have the most number of endangered species
 
 ```{r}
 top_parks <- park_stats |>
@@ -413,7 +420,7 @@ species |>
     x = "Number of recorded species",
     y = NULL,
     fill = NULL,
-    caption = "Source: National Park Biodiversity Data"
+    caption = "Source: National Park Biodiversity Data (Kaggle)"
   ) +
   theme_minimal(base_size = 12) +
   theme(
@@ -443,8 +450,6 @@ species |>
 Looking more closely at the various animal and plant categories across all national parks alongside the records of said animal or plant. While the majority of all records are marked Present, meaning confirmed to be in the park, there are a large number of records that are not confirmed, especially in the more populous animal categories. This provides meaningful information on how researchers should canvas the parks in order to properly take care of species that are not properly recorded. 
 
 ```{r}
-
-
 np_species %>%
   filter(
     !is.na(Category), Category != "",
@@ -482,7 +487,6 @@ np_species %>%
     legend.box.margin = margin(l=-100),
     plot.margin = margin(t = 10, r = 15, b = 25, l = 10)
   )
-
 ```
 
 
