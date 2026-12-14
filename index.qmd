@@ -214,6 +214,7 @@ outside_labels <- bar_data |>
 # Data Insights
 
 **1. Species Richness across the U.S. National Parks and Distribution**
+
 Great Smoky Mountains National Park has the most species, with 6,070 recorded species. Redwood follows closely with 5,828, and Shenandoah is third with 4,216. The drop from Redwood to Shenandoah is much larger than the gap between the first two parks.
 
 ```{r}
