@@ -513,3 +513,7 @@ For future research, we would like to look beyond park size and explore how **en
 # Video
 
 {{< video https://www.youtube.com/watch?v=7HtWGmajO6A >}}
+
+# Presentation
+
+https://docs.google.com/presentation/d/e/2PACX-1vT8kbgp3_uQLq1jgspUcmLXk3OWRzhcl9z8K8y27f4sx1oO1VWfciG1VAm81xyNapWWxBaASI2Te3Aj/pub?start=false&loop=false&delayms=3000
