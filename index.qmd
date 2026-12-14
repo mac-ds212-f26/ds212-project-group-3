@@ -41,6 +41,7 @@ library(ggplot2)
 library(sf)
 library(leaflet)
 library(maps)
+
 ```
 
 
@@ -484,3 +485,8 @@ factors that would have impacts on population trends and habitat condition.
 
 For future research, we would like to look beyond park size and explore how **environmental factors**, such as climate, elevation, and habitat diversity, may help explain differences in species richness. The patterns we observed in Hawaiʻi also raise questions about the relationship between non-native species and conservation concerns. Finally, incorporating ongoing and historical data and accounting for differences in sampling effort could help us better understand how biodiversity changes over time.
 
+
+
+# Video
+
+{{< video https://www.youtube.com/watch?v=7HtWGmajO6A >}}
