@@ -441,7 +441,7 @@ species |>
     legend.justification = "center",
     legend.box.just = "center",
     panel.grid.major.y = element_blank(),
-    panel.grid.minor = element_blank()
+    panel.grid.minor = element_blank(),
   ) +
   guides(fill = guide_legend(nrow = 2, byrow = TRUE))
 ```
@@ -450,42 +450,47 @@ species |>
 Looking more closely at the various animal and plant categories across all national parks alongside the records of said animal or plant. While the majority of all records are marked Present, meaning confirmed to be in the park, there are a large number of records that are not confirmed, especially in the more populous animal categories. This provides meaningful information on how researchers should canvas the parks in order to properly take care of species that are not properly recorded. 
 
 ```{r}
-np_species %>%
+occurrence_counts <- species_all |>
   filter(
-    !is.na(Category), Category != "",
-    !is.na(Occurrence), Occurrence != ""
-  ) %>%
-  count(Category, Occurrence) %>%
-  group_by(Category) %>%
-  mutate(total = sum(n)) %>%
-  ungroup() %>%
-  mutate(
-    Category = forcats::fct_reorder(Category, total)
-  ) %>%
-  filter(Category %in%
-    (np_species %>%
-       filter(!is.na(Category), Category != "") %>%
-       count(Category, sort = TRUE) %>%
-       slice_max(n, n = 10) %>%
-       pull(Category))
-  ) %>%
-  ggplot(aes(x = Category, y = n, fill = Occurrence)) +
+    category %in% animal_categories,
+    !is.na(occurrence),
+    occurrence != ""
+  ) |>
+  count(category, occurrence)
+
+top_categories <- occurrence_counts |>
+  group_by(category) |>
+  summarise(total = sum(n), .groups = "drop") |>
+  arrange(desc(total), category) |>
+  slice_head(n = 10) |>
+  pull(category)
+
+occurrence_counts |>
+  filter(category %in% top_categories) |>
+  mutate(category = forcats::fct_reorder(category, n, .fun = sum)) |>
+  ggplot(aes(x = n, y = category, fill = occurrence)) +
   geom_col(width = 0.7) +
-  coord_flip() +
+  scale_fill_brewer(palette = "Set2") +
   labs(
     title = "Animal Categories by Occurrence Status",
-    subtitle = "Top 10 animal categories, broken down by occurrence",
-    x = "Animal Category",
-    y = "Number of Records",
+    subtitle = "Top 10 animal categories by number of records with a stated occurrence",
+    caption = "Source: National Park Biodiversity Data (Kaggle)",
+    x = "Number of Records",
+    y = "Animal Category",
     fill = "Occurrence Status"
   ) +
-  scale_fill_brewer(palette = "Set2") +
   theme_minimal() +
   theme(
     plot.title = element_text(face = "bold", size = 14),
     legend.position = "bottom",
-    legend.box.margin = margin(l=-100),
-    plot.margin = margin(t = 10, r = 15, b = 25, l = 10)
+    plot.margin = margin(t = 10, r = 15, b = 25, l = 10),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      size = 8,
+      color = "gray50",
+      hjust = 0,
+      margin = margin(t = 12)
+    ),
   )
 ```
 
