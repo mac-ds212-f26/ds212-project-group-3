@@ -21,8 +21,8 @@ number-depth: 2
 
 
 book:
-  title: "Biodiversity in US National Parks"
-  author: ["Member 1 Jason You", "Member 2 Doreen Li", "Member 3 Jay Mirman"]
+  title: "Biodiversity in the U.S. National Parks"
+  author: ["Member 1 Yingxuan (Doreen) L.", "Member 2 Jason You", "Member 3 Jay Mirman"]
   date: today  # use today to update date published based on last time project was edited
   date-format: full
   # favicon: path/to/favorite-logo.png
@@ -45,7 +45,7 @@ book:
       # footer text
 
   sidebar:
-    title: "Team Name"
+    title: "DJs"
     logo: assets/sidebar-logo.png
     logo-alt: "Random negative space illustration"
     collapse-level: 2
