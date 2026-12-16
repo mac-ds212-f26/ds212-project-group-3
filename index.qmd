@@ -1,10 +1,519 @@
 ---
-title: "Report"
+title: "Biodiversity in the U.S. National Parks"
 ---
 
-Your report goes here.
+# Motivation
+What would we miss if we judged a national park’s biodiversity by what we could see on a visit? A species inventory offers a broader view, including species that visitors rarely encounter. We wanted to see how those inventories vary across parks and whether a simple feature like park size could help explain the differences. We also wanted to know what a species total leaves out, especially when parks have different mixes of native and non-native species and different conservation concerns.
+
+These comparisons take place within a history of human relationships with park landscapes. The creation of parks such as Yellowstone involved the removal of Indigenous peoples and restricted access to lands important to Tribal communities. Park boundaries define the units we compare in this report, and they are also the result of historical decisions.
+
+
+# Research Question
+**How does recorded species richness vary across the U.S. national parks?** We used species records from the National Park Service’s National Park Species database to explore how wildlife differs across parks. We first compared recorded species richness, the number of distinct animal species listed for each park, and examined how it relates to park size. We then looked at which species are native or non-native, how common or rare they are reported to be, and which are of conservation concern.
+
+
+# Background
+**Species richness** is the number of distinct species. In this report, recorded richness refers to species listed for a park. **Occurrence** describes the evidence that a species lives or lived in that park. **Reported abundance** describes how common a species is at a site or how often it may be encountered in suitable habitat and season. A park can have a long species list even if many of its species are rarely encountered.
+
+A **native** species occurs naturally in the park or region. A **non-native** species occurs there through human introduction, deliberate or accidental. Nativeness describes how a species came to occur in a place. Conservation status describes a different attribute, captured in the dataset by labels such as Threatened, Endangered, and Species of Concern.
+
+
+# Data
+## Collection
+The National Park Service (NPS) maintains NPSpecies to help staff and researchers document what lives in parks and inform management. As part of its initial national inventory effort, scientists surveyed vertebrates and vascular plants in more than 280 park units between 2000 and 2010. NPSpecies draws on evidence such as field observations, documents, and museum specimens, and the records are updated as evidence changes. The 2000–2010 period describes that inventory effort. The project files reflect a snapshot of the database, and the dataset documentation available for this report gives no common observation date for the records used here.
+
+## Acquisition
+We got the two dataset (park.csv and species.csv) that used the Biodiversity in National Parks dataset from Kaggle, which pairs NPSpecies records with park information. 
+
+## Understanding
+The first dataset we used is the park dataset, which has 56 national parks recorded. In this dataset, there are Park Name and State, Area in Acres, Latitude, and Longitude variables. The second dataset we used is the species dataset that has 119,248 species records. In this dataset, there are Scientific Name, Common Names, Category, Family, Record Status, Occurrence, and Nativeness. The same species can appear in multiple parks, so the number of records includes repeated species across parks.
+
+### Cleaning
+We standardized column names in both dataset and removed species columns that contained only missing values. We trimmed whitespace in the species records, converted blank strings to missing values, and removed exact duplicate rows. We examined the raw occurrence, nativeness, and conservation-status labels before grouping them. Blank conservation-status and nativeness values stayed missing. We grouped other unrecognized conservation-status labels under Other / Under Review and other nativeness labels under Unknown.
+
+For the main analysis, we kept records marked Present and records with a blank occurrence field. We kept a separate copy of the cleaned data with all occurrence categories for checking inventory coverage. To calculate recorded richness, we counted distinct scientific names within each park. We used the same unit for the counts of species with a recorded conservation status, species labeled Endangered, and species identified as non-native. The map’s percentages for recorded status and non-native species each use total recorded richness as the denominator.
+
+We checked for unmatched park names before joining the species summaries to the park table for acreage and coordinates. For mapping, we used parks with both latitude and longitude to create one point per park. The static maps cover the contiguous United States. The project’s interactive Leaflet map also includes parks in Alaska and Hawaiʻi.
 
 ```{r}
-# a test code chunk
+library(tidyverse)
+library(ggplot2)
+library(sf)
+library(leaflet)
+library(maps)
+
 ```
 
+
+```{r ,include = FALSE}
+parks <- read_csv("data/raw/parks.csv")
+head(parks)
+dim(parks)
+
+species <- read.csv("data/raw/species.csv")
+head(species)
+dim(species)
+
+# change column names to snake_case: "Park Name" -> park_name
+clean_nm <- function(x) tolower(gsub("^_|_$", "", gsub("[^A-Za-z0-9]+", "_", x)))
+names(parks)   <- clean_nm(names(parks))
+names(species) <- clean_nm(names(species))
+```
+
+```{r, include = FALSE}
+species_all <- species |>
+  select(where(~ !all(is.na(.x)))) |>
+  mutate(across(where(is.character), ~ na_if(str_trim(.x), ""))) |>
+  distinct()
+
+species_all <- species_all |>
+  mutate(
+    # Conservation status groups (NA stays NA)
+    status_group = case_when(
+      is.na(conservation_status)                               ~ NA_character_,
+      str_detect(str_to_lower(conservation_status), "extinct") ~ "Extinct",
+      str_detect(str_to_lower(conservation_status), "endangered") ~ "Endangered",
+      str_detect(str_to_lower(conservation_status), "threatened") ~ "Threatened",
+      str_detect(str_to_lower(conservation_status), "recovery") ~ "In Recovery",
+      str_detect(str_to_lower(conservation_status), "concern") ~ "Species of Concern",
+      TRUE ~ "Other / Under Review"
+    ),
+    has_status = !is.na(conservation_status),
+
+    # Nativeness groups (NA stays NA)
+    nativeness_group = case_when(
+      is.na(nativeness) ~ NA_character_,
+      str_detect(str_to_lower(nativeness), "not native") ~ "Not Native",
+      str_detect(str_to_lower(nativeness), "native") ~ "Native",
+      TRUE ~ "Unknown"
+    )
+  )
+
+# Main analysis data: present species or blank occurrence
+species <- species_all |>
+  filter(occurrence == "Present" | is.na(occurrence))
+
+# One row per park
+park_stats <- species |>
+  group_by(park_name) |>
+  summarise(
+    n_species = n_distinct(scientific_name),
+    n_with_status = n_distinct(scientific_name[has_status]),
+    n_endangered = n_distinct(scientific_name[status_group %in% "Endangered"]),
+    n_not_native = n_distinct(scientific_name[nativeness_group %in% "Not Native"]),
+    .groups = "drop"
+  ) |>
+  mutate(
+    pct_with_status = 100 * n_with_status / n_species,
+    pct_not_native = 100 * n_not_native / n_species
+  ) |>
+  left_join(parks, by = "park_name") |>
+  mutate(species_per_1000_acres = n_species / (acres / 1000))
+```
+
+```{r}
+# convert parks to sf point data (longitude/latitude, CRS 4326)
+park_sf <- park_stats |>
+  filter(!is.na(latitude), !is.na(longitude)) |>
+  st_as_sf(coords = c("longitude", "latitude"), crs = 4326, remove = FALSE)
+
+#state boundaries as the base map (from the maps package)
+us_states_sf <- st_as_sf(maps::map("state", plot = FALSE, fill = TRUE))
+if (is.na(st_crs(us_states_sf))) us_states_sf <- st_set_crs(us_states_sf, 4326)   # set CRS if missing
+us_states_sf <- st_transform(us_states_sf, crs = st_crs(park_sf))                 # match the parks' CRS
+
+# static maps cover the lower 48 states only; Alaska/Hawaii parks appear in the leaflet map (4.3)
+lower48_x <- c(-125, -66)
+lower48_y <- c(24, 50)
+```
+
+```{r}
+animal_categories <- c(
+  "Mammal",
+  "Bird",
+  "Reptile",
+  "Amphibian",
+  "Fish",
+  "Insect",
+  "Invertebrate"
+)
+
+segment_levels <- c(
+  "Native animals", "Native plants",
+  "Non-native animals", "Non-native plants"
+)
+
+park_counts <- species |>
+  mutate(
+    taxon_group = case_when(
+      category %in% animal_categories ~ "animals",
+      category %in% c("Vascular Plant", "Nonvascular Plant") ~ "plants"
+    )
+  ) |>
+  filter(
+    !is.na(scientific_name),
+    !is.na(taxon_group),
+    nativeness_group %in% c("Native", "Not Native")
+  ) |>
+  distinct(park_name, scientific_name, nativeness_group, taxon_group) |>
+  add_count(park_name, scientific_name, name = "n_labels") |>
+  filter(n_labels == 1) |>
+  group_by(park_name) |>
+  summarise(
+    `Native animals` = sum(nativeness_group == "Native" & taxon_group == "animals"),
+    `Native plants` = sum(nativeness_group == "Native" & taxon_group == "plants"),
+    `Non-native animals` = sum(nativeness_group == "Not Native" & taxon_group == "animals"),
+    `Non-native plants` = sum(nativeness_group == "Not Native" & taxon_group == "plants"),
+    .groups = "drop"
+  ) |>
+  mutate(
+    native_total = `Native animals` + `Native plants`,
+    non_native_total = `Non-native animals` + `Non-native plants`,
+    total = native_total + non_native_total
+  )
+
+top_parks_by_origin <- bind_rows(
+  park_counts |>
+    arrange(desc(native_total), park_name) |>
+    slice_head(n = 5) |>
+    mutate(panel = "Top 5 by native species count"),
+  park_counts |>
+    arrange(desc(non_native_total), park_name) |>
+    slice_head(n = 5) |>
+    mutate(panel = "Top 5 by non-native species count")
+) |>
+  mutate(
+    panel = factor(panel, levels = unique(panel)),
+    park_key = paste(panel, park_name, sep = " | "),
+    park_key = factor(park_key, levels = rev(park_key))
+  )
+
+bar_data <- top_parks_by_origin |>
+  pivot_longer(
+    cols = all_of(segment_levels),
+    names_to = "segment",
+    values_to = "n_species"
+  ) |>
+  mutate(segment = factor(segment, levels = segment_levels)) |>
+  group_by(park_key) |>
+  arrange(segment, .by_group = TRUE) |>
+  mutate(segment_mid = cumsum(n_species) - n_species / 2) |>
+  ungroup()
+
+min_label_width <- 0.055 * max(bar_data$total)
+
+outside_labels <- bar_data |>
+  filter(n_species < min_label_width) |>
+  group_by(panel, park_key, total) |>
+  summarise(
+    label = paste0(segment, " ", scales::comma(n_species), collapse = "\n"),
+    .groups = "drop"
+  )
+```
+
+
+# Data Insights
+
+**1. Species Richness across the U.S. National Parks and Distribution**
+
+Great Smoky Mountains National Park has the most species, with 6,070 recorded species. Redwood follows closely with 5,828, and Shenandoah is third with 4,216. The drop from Redwood to Shenandoah is much larger than the gap between the first two parks.
+
+```{r}
+top15 <- park_stats |> 
+  slice_max(n_species, n = 15, with_ties = FALSE) |>
+  mutate(park_short = str_remove(park_name, " National Park"))
+
+ggplot(top15, aes(x = reorder(park_short, n_species), y = n_species)) +
+  geom_col(fill = "#2a7f62") +
+  geom_text(aes(label = n_species), hjust = -0.15, size = 3.5) +
+  scale_y_continuous(expand = expansion(mult = c(0, .12))) +
+  coord_flip() +
+  labs(title = "Top 15 Parks by Species Richness",
+       subtitle = "Great Smoky Mountains National Park has the most different species of 6070",
+       x = NULL,
+       y = "Number of distinct species",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
+```
+
+Putting the parks on a map shows that long species lists occur in different settings, including the southern Appalachians and the Pacific Coast. Larger and lighter-colored circles represent parks with more recorded species. Users can click on each park to view additional information, including species richness, the percentage of non-native species, and conservation status information. The terrain layer provides geographic context and raises a question for later analysis. Could elevation range, climate, or habitat diversity help explain why some parks record so many species? The National Park Service documents distinct vegetation communities at different elevations and aspects in the Smokies. 
+
+```{r}
+pal <- colorNumeric("viridis", domain = park_sf$n_species)   # color palette for species richness
+
+leaflet(park_sf) |>
+  # Basemaps the viewer can switch between: Terrain shows mountains, deserts, forests and plains; Street map is the original map
+  addProviderTiles("Esri.WorldPhysical", group = "Terrain") |>
+  addProviderTiles("OpenStreetMap.Mapnik", group = "Street map") |>
+  addCircleMarkers(
+    lng = ~longitude, lat = ~latitude,
+    radius = ~sqrt(n_species) / 3,                            # circle size scales with richness
+    color = ~pal(n_species), fillOpacity = 0.8, stroke = FALSE,
+    group = "Parks",
+    popup = ~paste0("<b>", park_name, "</b><br>",             # click a circle to see details
+                    "Species: ", n_species, "<br>",
+                    "With status: ", n_with_status,
+                    " (", round(pct_with_status, 1), "%)<br>",
+                    "Not native: ", round(pct_not_native, 1), "%")
+  ) |>
+  # Legend and layer switcher on the right side so Alaska (top left) and Hawaii (bottom left) stay visible
+  addLegend(pal = pal, values = ~n_species, title = "Species", position = "bottomright") |>
+  addLayersControl(baseGroups = c( "Street map", "Terrain"),
+                   overlayGroups = "Parks",
+                   position = "topright",
+                   options = layersControlOptions(collapsed = FALSE))
+```
+
+
+**2. Larger parks tend to have longer lists, with many exceptions**
+We might expect larger parks to support more species because they provide more space and potentially a greater variety of habitats. This is the plot of park area vs recorded species, using a log scale on both axes because of the large variation of park sizes. Although we can see there’s a positive relationship, the points are scattered around. Some smaller parks actually have more recorded species than much larger ones. For example, Redwood ranks second for recorded richness even though several parks farther to the right have much more acreage. So our future work can explore other factors that related to species richness other than park size.
+
+```{r}
+rho <- cor(park_stats$acres, park_stats$n_species, method = "spearman", use = "complete.obs")
+
+park_stats |>
+  filter(!is.na(acres)) |>
+  ggplot(aes(acres, n_species)) +
+  geom_point(alpha = .8, color = "#2a7f62", size = 5) +
+  geom_smooth(method = "lm", se = FALSE, color = "grey40", linewidth = .6) +
+  scale_x_log10() + scale_y_log10() +
+  labs(title = "Park Size vs. Species Richness",
+       subtitle = "There is a postive correlation between park size and species richness",
+       x = "Park area (acres, log scale)", y = "Distinct species (log scale)",
+       caption = paste0("Source: NPS Park Biodiversity (Kaggle)")) +
+  theme_classic() +
+  theme(plot.title = element_text(face = "bold", size = 15),
+        plot.subtitle = element_text(size = 12),
+        axis.title = element_text(face = "bold"),
+        plot.caption = element_text(size = 9, hjust = 0, color = "#7F7F7F"),
+        plot.title.position = "plot",
+        plot.caption.position = "plot")
+```
+**3. Top 5 national parks with the most native and non-native species**
+Great Smokey Mountains National Park in North Carolina and Tennessee has the most amount of native animals and plants, at 480 native animals and 1757 native plants, followed by Grand Canyon National Park in Arizona and Yellowstone National Park in Wyoming and Montana. Hawaii Volcanoes National Park has the most amount of non-native animals and plants, at 475 non-native animals and 522 non-native plants, followed by Haleakala National Park, also in Hawaii, and Everglades National Park in Florida. 
+
+These counts cover recorded animal and plant species and exclude fungi and algae, as all fungi and algae are native to the national parks they're found in.
+
+```{r}
+ggplot(bar_data, aes(x = n_species, y = park_key, fill = segment)) +
+  geom_col(width = 0.72, position = position_stack(reverse = TRUE)) +
+  geom_text(
+    data = filter(bar_data, n_species >= min_label_width),
+    aes(x = segment_mid, label = scales::comma(n_species)),
+    color = "#172630",
+    size = 3
+  ) +
+  geom_text(
+    data = outside_labels,
+    aes(x = total, y = park_key, label = label),
+    inherit.aes = FALSE,
+    hjust = -0.08,
+    size = 2.7,
+    lineheight = 0.95
+  ) +
+  facet_wrap(vars(panel), ncol = 1, scales = "free_y") +
+  scale_y_discrete(
+    labels = function(x) {
+      x |>
+        str_remove("^.*? \\| ") |>
+        str_remove(" National Park$")
+    }
+  ) +
+  scale_x_continuous(
+    labels = scales::label_comma(),
+    expand = expansion(mult = c(0, 0.26))
+  ) +
+  scale_fill_manual(values = c(
+    "Native animals"     = "#64A5C7",
+    "Native plants"      = "#B8DCEB",
+    "Non-native animals" = "#D98A4B",
+    "Non-native plants"  = "#F3C393"
+  )) +
+  labs(
+    title = "National Parks with The Most Native and Non-native Animals and Plants",
+    subtitle = "Great Smoky Mountains has the most recorded native animals and plants\nHawaiʻi Volcanoes has the most recorded non-native animals and plants",
+    x = "Number of recorded species",
+    y = NULL,
+    fill = NULL,
+    caption = "Source: National Park Biodiversity Data (Kaggle)\nThe category of animals and plants exclude fungi and algae."
+  ) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title.position = "plot",
+    plot.title = element_text(face = "bold", size = 14),
+    strip.text = element_text(face = "bold", hjust = 0),
+    plot.subtitle = element_text(size = 10, lineheight = 1.1),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      size = 8, color = "grey50", hjust = 0, margin = margin(t = 12)
+    ),
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+Differences in habitat and the history of species introductions may help explain this pattern. In Great Smoky Mountains National Park, changes in elevation, rainfall, and temperature create a range of habitats, from low-elevation forests to cool mountain summits. This variety helps explain why native plants make up such a large share of the park’s recorded species. nps.gov In contrast, human activity has brought many plants and animals to Hawaiʻi that would have been unlikely to reach the isolated islands on their own. Introductions through activities such as ornamental planting may help explain why Hawaiʻi Volcanoes and Haleakalā rank so high for recorded non-native species. Because the chart is based on recorded species, differences in survey effort may also influence the rankings.
+
+
+**4. Numbers of recorded species with conservation status across the top 15 parks**
+Death Valley National Park in Utah has the most number of species with recorded conservation status. Hawaii Volcanoes and Haleakala National Parks have the most number of endangered species
+
+```{r}
+top_parks <- park_stats |>
+  slice_max(n_species, n = 15, with_ties = FALSE) |>
+  arrange(n_species)
+
+species |>
+  semi_join(top_parks, by = "park_name") |>
+  filter(!is.na(status_group)) |>
+  group_by(park_name, status_group) |>
+  summarise(
+    n_species = n_distinct(scientific_name),
+    .groups = "drop"
+  ) |>
+  mutate(
+    park_name = forcats::fct_reorder(
+      factor(park_name, levels = top_parks$park_name),
+      n_species,
+      .fun = sum
+    )
+  ) |>
+  
+  mutate(
+  status_group = factor(
+    status_group,
+    levels = c(
+      "Endangered",
+      "Threatened",
+      "In Recovery",
+      "Other / Under Review",
+      "Species of Concern"
+    )
+  )
+) |>
+  ggplot(aes(x = n_species, y = park_name,
+             fill = status_group)) +
+  geom_col(width = 0.7) +
+  scale_y_discrete(
+    labels = function(x) stringr::str_remove(x, " National Park$")
+  ) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(values = c(
+    "Endangered" = "#c44e52",
+    "Threatened" = "#e6ab54",
+    "In Recovery" = "#4c956c",
+    "Other / Under Review" = "#8c8c8c",
+    "Species of Concern" = "#8fb4ce"
+  )) +
+  labs(
+    title = "Conservation Status Across the Top 15 Parks",
+    subtitle = paste(
+      "Death Valley has the most species with recorded conservation statuses;",
+      "Hawai'i Volcanoes and Haleakala have high proportions of endangered species.",
+      sep = "\n"
+    ),
+    x = "Number of recorded species",
+    y = NULL,
+    fill = NULL,
+    caption = "Source: National Park Biodiversity Data (Kaggle)"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title.position = "plot",
+    plot.title = element_text(face = "bold", hjust = 0),
+    plot.subtitle = element_text(size = 10, hjust = 0),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      size = 8,
+      color = "gray50",
+      hjust = 0,
+      margin = margin(t = 12)
+    ),
+    axis.title.x = element_text(hjust = 0),
+    axis.text.y = element_text(size = 9, hjust = 1),
+    legend.position = "bottom",
+    legend.location = "panel",
+    legend.justification = "center",
+    legend.box.just = "center",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+  ) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE))
+```
+
+
+Looking more closely at the various animal and plant categories across all national parks alongside the records of said animal or plant. While the majority of all records are marked Present, meaning confirmed to be in the park, there are a large number of records that are not confirmed, especially in the more populous animal categories. This provides meaningful information on how researchers should canvas the parks in order to properly take care of species that are not properly recorded. 
+
+```{r}
+occurrence_counts <- species_all |>
+  filter(
+    category %in% animal_categories,
+    !is.na(occurrence),
+    occurrence != ""
+  ) |>
+  count(category, occurrence)
+
+top_categories <- occurrence_counts |>
+  group_by(category) |>
+  summarise(total = sum(n), .groups = "drop") |>
+  arrange(desc(total), category) |>
+  slice_head(n = 10) |>
+  pull(category)
+
+occurrence_counts |>
+  filter(category %in% top_categories) |>
+  mutate(category = forcats::fct_reorder(category, n, .fun = sum)) |>
+  ggplot(aes(x = n, y = category, fill = occurrence)) +
+  geom_col(width = 0.7) +
+  scale_fill_brewer(palette = "Set2") +
+  labs(
+    title = "Animal Categories by Occurrence Status",
+    subtitle = "Top 10 animal categories by number of records with a stated occurrence",
+    caption = "Source: National Park Biodiversity Data (Kaggle)",
+    x = "Number of Records",
+    y = "Animal Category",
+    fill = "Occurrence Status"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 14),
+    legend.position = "bottom",
+    plot.margin = margin(t = 10, r = 15, b = 25, l = 10),
+    plot.caption.position = "plot",
+    plot.caption = element_text(
+      size = 8,
+      color = "gray50",
+      hjust = 0,
+      margin = margin(t = 12)
+    ),
+  )
+```
+
+
+
+# Conclusions
+Recorded richness varies widely across the parks in this dataset. Great Smoky Mountains, Redwood, and Yellowstone are the top three species richness national parks and park area has a positive association with richness overall. The spread around that trend and the differences in species composition show why the question matters. A richness count tells us how many kinds of species are listed. Nativeness and conservation status tell us more about which species make up those totals and what conservation questions the inventories can help us ask.
+
+
+# Limitations and Future Directions
+Our datasets have two limitations. Firstly, Species lists are work in progress, so species that aren't on the lists doesn't mean they are not in those national parks. Second, recorded species richness captures only one aspect of biodiversity. It counts how many distinct animal species are listed for each park, giving a species reported as rare the same weight as one reported as common. A park can have high recorded species richness even while some native populations are declining or habitats are deteriorating. Our richness comparisons therefore show how recorded animal diversity varies across parks, while assessing ecosystem health would require additional 
+factors that would have impacts on population trends and habitat condition.
+
+For future research, we would like to look beyond park size and explore how **environmental factors**, such as climate, elevation, and habitat diversity, may help explain differences in species richness. The patterns we observed in Hawaiʻi also raise questions about the relationship between non-native species and conservation concerns. Finally, incorporating ongoing and historical data and accounting for differences in sampling effort could help us better understand how biodiversity changes over time.
+
+
+
+# Presentation Video
+
+{{< video https://www.youtube.com/watch?v=7HtWGmajO6A >}}
+
+# Slides
+
+https://docs.google.com/presentation/d/e/2PACX-1vT8kbgp3_uQLq1jgspUcmLXk3OWRzhcl9z8K8y27f4sx1oO1VWfciG1VAm81xyNapWWxBaASI2Te3Aj/pub?start=false&loop=false&delayms=3000
