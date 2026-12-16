@@ -1,5 +1,5 @@
 ---
-title: "Member 1 Yingxuan Li"
+title: "Yingxuan L."
 ---
 # Load Packages
 ```{r}
