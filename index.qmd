@@ -516,4 +516,12 @@ For future research, we would like to look beyond park size and explore how **en
 
 # Slides
 
-https://docs.google.com/presentation/d/e/2PACX-1vT8kbgp3_uQLq1jgspUcmLXk3OWRzhcl9z8K8y27f4sx1oO1VWfciG1VAm81xyNapWWxBaASI2Te3Aj/pub?start=false&loop=false&delayms=3000
+```{=html}
+<iframe
+  src="https://docs.google.com/presentation/d/e/2PACX-1vT8kbgp3_uQLq1jgspUcmLXk3OWRzhcl9z8K8y27f4sx1oO1VWfciG1VAm81xyNapWWxBaASI2Te3Aj/pub?start=false&loop=false&delayms=3000"
+  title="Presentation slides"
+  style="width: 100%; aspect-ratio: 960 / 569; border: 0;"
+  allowfullscreen>
+</iframe>
+```
+
