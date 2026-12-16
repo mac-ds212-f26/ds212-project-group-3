@@ -42,155 +42,155 @@
   {
     "objectID": "eda/eda-member1.html",
     "href": "eda/eda-member1.html",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "",
     "text": "Load Packages\nCode# load all required packages\nlibrary(tidyverse)\nlibrary(maps)\nlibrary(ggplot2)\nlibrary(sf) # Tools for working with spatial vector data\nlibrary(leaflet)",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#data-cleaning",
     "href": "eda/eda-member1.html#data-cleaning",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Data cleaning",
     "text": "Data cleaning\n\nCodespecies_all &lt;- species |&gt;\n  select(where(~ !all(is.na(.x)))) |&gt;           # drop columns that are entirely empty\n  mutate(across(where(is.character), ~ na_if(str_trim(.x), \"\"))) |&gt;   \n  #trim whitespace; blank strings -&gt; NA\n  distinct()                                    # remove duplicate rows\n\n# Look at the values of the variables we use (check these before trusting the groupings below)\nspecies_all |&gt; count(occurrence, sort = TRUE)\n\n                       occurrence     n\n1                         Present 83278\n2                            &lt;NA&gt; 20142\n3                   Not Confirmed 11958\n4      Not Present (False Report)  2072\n5 Not Present (Historical Report)  1310\n6                     Not Present   431\n7                        Approved    51\n8                       In Review     6\n\nCodespecies_all |&gt; count(nativeness, sort = TRUE)\n\n     nativeness     n\n1        Native 75950\n2          &lt;NA&gt; 25045\n3    Not Native 11095\n4       Unknown  7101\n5       Present    53\n6 Not Confirmed     4\n\nCodespecies_all |&gt; count(conservation_status, sort = TRUE)\n\n   conservation_status      n\n1                 &lt;NA&gt; 114530\n2   Species of Concern   3843\n3           Endangered    374\n4         Under Review    194\n5           Threatened    184\n6          In Recovery     77\n7  Proposed Endangered     24\n8              Breeder      7\n9  Proposed Threatened      7\n10            Resident      5\n11           Migratory      2\n12             Extinct      1\n\nCode# Blank Conservation Status values stay as NA (not recoded to \"Not Listed\")\ncat(\"Conservation Status NA:\", sum(is.na(species_all$conservation_status)),\n    sprintf(\"(%.1f%%)\\n\", 100 * mean(is.na(species_all$conservation_status))))\n\nConservation Status NA: 114530 (96.0%)\n\nCodespecies_all &lt;- species_all |&gt;\n  mutate(\n    # Conservation status groups (NA stays NA)\n    status_group= case_when(\n      is.na(conservation_status)                                  ~ NA_character_,\n      str_detect(str_to_lower(conservation_status), \"extinct\")    ~ \"Extinct\",\n      str_detect(str_to_lower(conservation_status), \"endangered\") ~ \"Endangered\",\n      str_detect(str_to_lower(conservation_status), \"threatened\") ~ \"Threatened\",\n      str_detect(str_to_lower(conservation_status), \"recovery\")   ~ \"In Recovery\",\n      str_detect(str_to_lower(conservation_status), \"concern\")    ~ \"Species of Concern\",\n      TRUE                                                        ~ \"Other / Under Review\"\n    ),\n    has_status = !is.na(conservation_status),\n    # Nativeness groups (NA stays NA). \"Not Native\" must be checked before \"Native\".\n    nativeness_group = case_when(\n      is.na(nativeness)                                  ~ NA_character_,\n      str_detect(str_to_lower(nativeness), \"not native\") ~ \"Not Native\",\n      str_detect(str_to_lower(nativeness), \"native\")     ~ \"Native\",\n      TRUE                                               ~ \"Unknown\"\n    )\n  )\n\n# Main analysis data: records where the species is present (or occurrence is blank).\n# species_all keeps every Occurrence value so we can plot data quality in 3.10.\nspecies &lt;- species_all |&gt;\n  filter(occurrence == \"Present\" | is.na(occurrence))\n\n# Check: do all park names in species appear in parks?\nspecies |&gt; distinct(park_name) |&gt; anti_join(parks, by = \"park_name\")\n\n[1] park_name\n&lt;0 rows&gt; (or 0-length row.names)\n\nCode# One row per park: richness, conservation-status and nativeness counts\npark_stats &lt;- species |&gt;\n  group_by(park_name) |&gt;\n  summarise(\n    n_species = n_distinct(scientific_name),\n    n_with_status = n_distinct(scientific_name[has_status]),\n    n_endangered = n_distinct(scientific_name[status_group %in% \"Endangered\"]),\n    n_not_native = n_distinct(scientific_name[nativeness_group %in% \"Not Native\"]),\n    .groups = \"drop\"\n  ) |&gt;\n  mutate(pct_with_status = 100 * n_with_status / n_species,\n         pct_not_native = 100 * n_not_native / n_species) |&gt;\n  left_join(parks, by = \"park_name\") |&gt;\n  mutate(species_per_1000_acres= n_species / (acres / 1000))",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-1--distribution-of-species-richness-across-u.s.-national-parks",
     "href": "eda/eda-member1.html#viz-1--distribution-of-species-richness-across-u.s.-national-parks",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 1- Distribution of species richness across U.S. National Parks",
     "text": "Viz 1- Distribution of species richness across U.S. National Parks\n\nCodeggplot(park_stats, aes(n_species)) +\n  geom_histogram(bins = 20, fill = \"#2a7f62\", color = \"white\") +\n  scale_x_log10() +\n  labs(title = \"Species Richness Across Parks\",\n       subtitle = sprintf(\"The median park records %s species, but richness ranges from %s to %s\",\n                               median(park_stats$n_species),\n                               min(park_stats$n_species),\n                               max(park_stats$n_species)),\n       x = \"Distinct species (log scale)\", y = \"Number of parks\",\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle)\")) +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 11),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"))",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-2--top-15-parks-by-species-richness",
     "href": "eda/eda-member1.html#viz-2--top-15-parks-by-species-richness",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 2- Top 15 parks by species richness",
     "text": "Viz 2- Top 15 parks by species richness\n\nCodetop15 &lt;- park_stats |&gt; \n  slice_max(n_species, n = 15, with_ties = FALSE) |&gt;\n  mutate(park_short = str_remove(park_name, \" National Park\"))\n\nggplot(top15, aes(x = reorder(park_short, n_species), y = n_species)) +\n  geom_col(fill = \"#2a7f62\") +\n  geom_text(aes(label = n_species), hjust = -0.15, size = 3.5) +\n  scale_y_continuous(expand = expansion(mult = c(0, .12))) +\n  coord_flip() +\n  labs(title = \"Top 15 Parks by Species Richness\",\n       subtitle = \"Great Smoky Mountains National Park has the most different species of 6070\",\n       x = NULL,\n       y = \"Number of distinct species\",\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle)\")) +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\")",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-3--park-area-vs.-species-richness",
     "href": "eda/eda-member1.html#viz-3--park-area-vs.-species-richness",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 3- Park area vs. species richness",
     "text": "Viz 3- Park area vs. species richness\n\nCoderho &lt;- cor(park_stats$acres, park_stats$n_species, method = \"spearman\", use = \"complete.obs\")\n\npark_stats |&gt;\n  filter(!is.na(acres)) |&gt;\n  ggplot(aes(acres, n_species)) +\n  geom_point(alpha = .8, color = \"#2a7f62\", size = 5) +\n  geom_smooth(method = \"lm\", se = FALSE, color = \"grey40\", linewidth = .6) +\n  scale_x_log10() + scale_y_log10() +\n  labs(title = \"Park Size vs. Species Richness\",\n       subtitle = \"There is a postive correlation between park size and species richness\",\n       x = \"Park area (acres, log scale)\", y = \"Distinct species (log scale)\",\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle)\")) +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\")",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-4--distribution-of-conservation-status-exclude-na",
     "href": "eda/eda-member1.html#viz-4--distribution-of-conservation-status-exclude-na",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 4- Distribution of conservation status (exclude NA)",
     "text": "Viz 4- Distribution of conservation status (exclude NA)\n\nCodestatus_counts &lt;- species |&gt; filter(!is.na(status_group)) |&gt; count(status_group)\n\nggplot(status_counts, aes(x = reorder(status_group, n), y = n)) +\n  geom_col(fill = \"#c0562b\") +\n  geom_text(aes(label = n), hjust = -0.15, size = 3.5) +\n  scale_y_continuous(expand = expansion(mult = c(0, .12))) +\n  coord_flip() +\n  labs(title = \"Conservation Status of Species Records\",\n       subtitle = sprintf(\"Only %.1f%% of species records carry a conservation status; the rest are NA\",\n                               100 * mean(species$has_status)),\n       x = NULL, y = \"Number of records\",\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle); NA status excluded.\")) +\n  theme_minimal(base_size = 13) +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\")",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-5--share-of-records-with-a-conservation-status-by-taxonomic-category",
     "href": "eda/eda-member1.html#viz-5--share-of-records-with-a-conservation-status-by-taxonomic-category",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 5- Share of records with a conservation status, by taxonomic category",
     "text": "Viz 5- Share of records with a conservation status, by taxonomic category\n\nCodecat_status &lt;- species |&gt;\n  filter(!is.na(category)) |&gt;\n  group_by(category) |&gt;\n  summarise(pct = 100 * mean(has_status), .groups = \"drop\")\nggplot(cat_status, aes(x = reorder(category, pct), y = pct)) +\n  geom_col(fill = \"#E69F00\") +\n  geom_text(aes(label = sprintf(\"%.1f%%\", pct)), hjust = -0.15, size = 3.5) +\n  scale_y_continuous(expand = expansion(mult = c(0, .12))) +\n  coord_flip() +\n  labs(title = \"Conservation Status by Taxonomic Category\",\n       subtitle = sprintf(\"%s has the highest share of records with a conservation status (%.1f%%)\",\n                          cat_status$category[which.max(cat_status$pct)], max(cat_status$pct)),\n       x = NULL, y = \"% of records with a conservation status\",\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle)\")) +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\")",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-6--status-in-the-10-parks-with-the-most-listed-species",
     "href": "eda/eda-member1.html#viz-6--status-in-the-10-parks-with-the-most-listed-species",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 6- Status in the 10 parks with the most listed species",
     "text": "Viz 6- Status in the 10 parks with the most listed species\n\nCodetop10 &lt;- park_stats |&gt; slice_max(n_with_status, n = 10, with_ties = FALSE) |&gt; pull(park_name)\n\nspecies |&gt;\n  filter(park_name %in% top10, !is.na(status_group)) |&gt;\n  count(park_name, status_group) |&gt;\n  ggplot(aes(x = reorder(park_name, n, sum), y = n, fill = status_group)) +\n  geom_col() +\n  scale_fill_manual(values = c(\"Endangered\" = \"#D55E00\", \n                               \"Threatened\" = \"#E69F00\",\n                               \"Species of Concern\" = \"#56B4E9\", \n                               \"In Recovery\" = \"#009E73\",\n                               \"Extinct\" = \"#000000\", \n                               \"Other / Under Review\" = \"#999999\")) +\n  coord_flip() +\n  labs(title = \"Conservation Status in Top 10 National Parks\",\n       subtitle = paste0(\"Death Valley has the most species with recorded status\\n\",\n                         \"Hawai'i Volcanoes and Haleakala have high proportion of endangered species\"),\n       x = NULL, y = \"Number of records\", fill = NULL,\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle); NA status excluded.\")) +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\",\n        legend.position = \"top\",\n        legend.justification = \"left\")",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-7--native-vs.-non-native-share-in-the-15-richest-national-parks",
     "href": "eda/eda-member1.html#viz-7--native-vs.-non-native-share-in-the-15-richest-national-parks",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 7- Native vs. non-native share in the 15 richest national parks",
     "text": "Viz 7- Native vs. non-native share in the 15 richest national parks\n\nCodenat_park &lt;- species |&gt;\n  filter(park_name %in% top15$park_name, !is.na(nativeness_group)) |&gt;\n  count(park_name, nativeness_group) |&gt;\n  group_by(park_name) |&gt;\n  mutate(pct = n / sum(n)) |&gt;\n  ungroup() |&gt;\n  mutate(park_name = factor(park_name, levels = rev(top15$park_name)))\n\nggplot(nat_park, aes(x = park_name, y = pct, fill = nativeness_group)) +\n  geom_col() +\n  scale_y_continuous(labels = scales::percent, expand = expansion(mult = c(0, .02))) +\n  scale_fill_manual(values = c(\"Native\" = \"#0072B2\", \"Not Native\" = \"#E69F00\", \"Unknown\" = \"#999999\")) +\n  coord_flip() +\n  labs(title = \"Native vs. Non-Native Species in the Richest 15 National Parks\",\n       subtitle = paste0(\"Crater Lake has the most native species and Hawaii has the most non-native species\"),\n       x = NULL, \n       y = \"Share of records\", \n       fill = NULL,\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle); NA nativeness excluded.\")) +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\",\n        legend.position = \"top\",\n        legend.justification = \"left\",\n        legend.box.just = \"left\",\n        legend.margin = margin(l = 0))",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-8--share-of-non-native-records-by-taxonomic-category",
     "href": "eda/eda-member1.html#viz-8--share-of-non-native-records-by-taxonomic-category",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 8- Share of non-native records by taxonomic category",
     "text": "Viz 8- Share of non-native records by taxonomic category\n\nCodecat_nat &lt;- species |&gt;\n  filter(!is.na(category), !is.na(nativeness_group)) |&gt;\n  group_by(category) |&gt;\n  summarise(pct_nn = 100 * mean(nativeness_group == \"Not Native\"), .groups = \"drop\")\n\nggplot(cat_nat, aes(x = reorder(category, pct_nn), y = pct_nn)) +\n  geom_col(fill = \"#E69F00\") +\n  geom_text(aes(label = sprintf(\"%.1f%%\", pct_nn)), hjust = -0.15, size = 3.5) +\n  scale_y_continuous(expand = expansion(mult = c(0, .12))) +\n  coord_flip() +\n  labs(title = \"Non-Native Species by Taxonomic Category\",\n       subtitle = paste0(\"Spider/Scorpion has the highest share of non-native records (21.9%)\"),\n       x = NULL, y = \"% of records that are non-native\",\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle); NA nativeness excluded.\")) +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\")",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-9--are-species-with-a-conservation-status-native",
     "href": "eda/eda-member1.html#viz-9--are-species-with-a-conservation-status-native",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 9- Are species with a conservation status native?",
     "text": "Viz 9- Are species with a conservation status native?\n\nCodestatus_nat &lt;- species |&gt;\n  filter(!is.na(status_group), !is.na(nativeness_group)) |&gt;\n  count(status_group, nativeness_group) |&gt;\n  group_by(status_group) |&gt;\n  mutate(pct = n / sum(n)) |&gt;\n  ungroup()\n\npct_native_status &lt;- 100 * with(\n  species |&gt; filter(!is.na(status_group), !is.na(nativeness_group)),\n  mean(nativeness_group == \"Native\"))\n\nggplot(status_nat, aes(x = status_group, y = pct, fill = nativeness_group)) +\n  geom_col() +\n  scale_y_continuous(labels = scales::percent, expand = expansion(mult = c(0, .02))) +\n  scale_fill_manual(values = c(\"Native\" = \"#0072B2\", \"Not Native\" = \"#E69F00\", \"Unknown\" = \"#999999\")) +\n  coord_flip() +\n  labs(title = \"Nativeness of Species With a Conservation Status\",\n       subtitle = \"97%% of species with a conservation status are native to the park\",\n       x = NULL, \n       y = \"Share of records\", \n       fill = NULL,\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle); NA status and nativeness excluded.\")) +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\",\n        legend.position = \"top\",\n        legend.justification = \"left\",\n        legend.box.just = \"left\",\n        legend.margin = margin(l = 0))",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-10--data-quality-how-confidently-are-species-recorded-as-present-uses-all-occurrence-values",
     "href": "eda/eda-member1.html#viz-10--data-quality-how-confidently-are-species-recorded-as-present-uses-all-occurrence-values",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 10- Data quality: how confidently are species recorded as present? (uses ALL occurrence values)",
     "text": "Viz 10- Data quality: how confidently are species recorded as present? (uses ALL occurrence values)\n\nCodeocc_counts &lt;- species_all |&gt; filter(!is.na(occurrence)) |&gt; count(occurrence)\n\nggplot(occ_counts, aes(x = reorder(occurrence, n), y = n)) +\n  geom_col(fill = \"#E69F00\") +\n  geom_text(aes(label = n), hjust = -0.15, size = 3.5) +\n  scale_y_continuous(expand = expansion(mult = c(0, .12))) +\n  coord_flip() +\n  labs(title = \"Occurrence Status of Species Records\",\n       subtitle = \"100% of records with an occurrence value are confirmed as present\",\n       x = NULL, \n       y = \"Number of records\",\n       caption = \"Source: NPS Park Biodiversity (Kaggle); NA occurrence excluded\") +\n  theme_classic() +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\")\n\n\n\n\n\n\n\nConvert parks to sf point data\n\nCode# convert parks to sf point data (longitude/latitude, CRS 4326)\npark_sf &lt;- park_stats |&gt;\n  filter(!is.na(latitude), !is.na(longitude)) |&gt;\n  st_as_sf(coords = c(\"longitude\", \"latitude\"), crs = 4326, remove = FALSE)\n\n#state boundaries as the base map (from the maps package)\nus_states_sf &lt;- st_as_sf(maps::map(\"state\", plot = FALSE, fill = TRUE))\nif (is.na(st_crs(us_states_sf))) us_states_sf &lt;- st_set_crs(us_states_sf, 4326)   # set CRS if missing\nus_states_sf &lt;- st_transform(us_states_sf, crs = st_crs(park_sf))                 # match the parks' CRS\n\n# static maps cover the lower 48 states only; Alaska/Hawaii parks appear in the leaflet map (4.3)\nlower48_x &lt;- c(-125, -66)\nlower48_y &lt;- c(24, 50)",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-11---species-richness-by-national-parks-in-the-u.s.",
     "href": "eda/eda-member1.html#viz-11---species-richness-by-national-parks-in-the-u.s.",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 11 - Species richness by National Parks in the U.S.",
     "text": "Viz 11 - Species richness by National Parks in the U.S.\n\nCodeggplot() +\n  geom_sf(data = us_states_sf, fill = \"white\", color = \"grey60\") +\n  geom_sf(data = park_sf, aes(size = n_species), alpha = .9, color = \"#2a7f62\") +\n  scale_color_viridis_c(guide = \"legend\") +\n  coord_sf(xlim = lower48_x, ylim = lower48_y) +\n  labs(title = \"Species Richness Across U.S. National Parks\",\n       color = NULL, \n       size = NULL,\n       caption = paste0(\"Source: NPS Park Biodiversity (Kaggle)\")) +\n  theme_void(base_size = 13) +\n  theme(plot.title = element_text(face = \"bold\", size = 15),\n        plot.subtitle = element_text(size = 12),\n        axis.title = element_text(face = \"bold\"),\n        plot.caption = element_text(size = 9, hjust = 0, color = \"#7F7F7F\"),\n        plot.title.position = \"plot\",\n        plot.caption.position = \"plot\",\n        legend.position = \"bottom\",\n        legend.justification = \"left\",\n        legend.box.just = \"left\",\n        legend.margin = margin(l = 0))",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
     "objectID": "eda/eda-member1.html#viz-12--interactive-map-includes-alaska-and-hawaii",
     "href": "eda/eda-member1.html#viz-12--interactive-map-includes-alaska-and-hawaii",
-    "title": "Member 1 Yingxuan Li",
+    "title": "Yingxuan L.",
     "section": "Viz 12- interactive map (includes Alaska and Hawaii)",
     "text": "Viz 12- interactive map (includes Alaska and Hawaii)\n\nCodepal &lt;- colorNumeric(\"viridis\", domain = park_sf$n_species)   # color palette for species richness\n\nleaflet(park_sf) |&gt;\n  addProviderTiles(\"OpenStreetMap.Mapnik\") |&gt;\n  addCircleMarkers(\n    lng = ~longitude, lat = ~latitude,\n    radius = ~sqrt(n_species) / 3,                            # circle size scales with richness\n    color = ~pal(n_species), fillOpacity = 0.8, stroke = FALSE,\n    popup = ~paste0(\"&lt;b&gt;\", park_name, \"&lt;/b&gt;&lt;br&gt;\",             # click a circle to see details\n                    \"Species: \", n_species, \"&lt;br&gt;\",\n                    \"With status: \", n_with_status,\n                    \" (\", round(pct_with_status, 1), \"%)&lt;br&gt;\",\n                    \"Not native: \", round(pct_not_native, 1), \"%\")\n  ) |&gt;\n  addLegend(pal = pal, values = ~n_species, title = \"Species\")\n\n\n\n\n\n\nCodepal &lt;- colorNumeric(\"viridis\", domain = park_sf$n_species)   # color palette for species richness\n\nleaflet(park_sf) |&gt;\n  # Basemaps the viewer can switch between: Terrain shows mountains, deserts, forests and plains; Street map is the original map\n  addProviderTiles(\"Esri.WorldPhysical\", group = \"Terrain\") |&gt;\n  addProviderTiles(\"OpenStreetMap.Mapnik\", group = \"Street map\") |&gt;\n  addProviderTiles(\"Esri.WorldImagery\", group = \"Satellite\") |&gt;\n  addCircleMarkers(\n    lng = ~longitude, lat = ~latitude,\n    radius = ~sqrt(n_species) / 3,                            # circle size scales with richness\n    color = ~pal(n_species), fillOpacity = 0.8, stroke = FALSE,\n    group = \"Parks\",\n    popup = ~paste0(\"&lt;b&gt;\", park_name, \"&lt;/b&gt;&lt;br&gt;\",             # click a circle to see details\n                    \"Species: \", n_species, \"&lt;br&gt;\",\n                    \"With status: \", n_with_status,\n                    \" (\", round(pct_with_status, 1), \"%)&lt;br&gt;\",\n                    \"Not native: \", round(pct_not_native, 1), \"%\")\n  ) |&gt;\n  # Legend and layer switcher on the right side so Alaska (top left) and Hawaii (bottom left) stay visible\n  addLegend(pal = pal, values = ~n_species, title = \"Species\", position = \"bottomright\") |&gt;\n  addLayersControl(baseGroups = c(\"Terrain\", \"Street map\", \"Satellite\"),\n                   overlayGroups = \"Parks\",\n                   position = \"topright\",\n                   options = layersControlOptions(collapsed = FALSE))",
     "crumbs": [
       "EDA",
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Member 1 Yingxuan Li</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Yingxuan L.</span>"
     ]
   },
   {
@@ -334,39 +334,6 @@
     "crumbs": [
       "Appendices",
       "<span class='chapter-number'>B</span>  <span class='chapter-title'>Case Study</span>"
-    ]
-  },
-  {
-    "objectID": "wa/wa-member1.html",
-    "href": "wa/wa-member1.html",
-    "title": "Appendix C — Member 1 First Name & Last Name Initial",
-    "section": "",
-    "text": "Work area to try code",
-    "crumbs": [
-      "Appendices",
-      "<span class='chapter-number'>C</span>  <span class='chapter-title'>Member 1 First Name & Last Name Initial</span>"
-    ]
-  },
-  {
-    "objectID": "wa/wa-member2.html",
-    "href": "wa/wa-member2.html",
-    "title": "Appendix D — Member 2 First Name & Last Name Initial",
-    "section": "",
-    "text": "Work area to try code",
-    "crumbs": [
-      "Appendices",
-      "<span class='chapter-number'>D</span>  <span class='chapter-title'>Member 2 First Name & Last Name Initial</span>"
-    ]
-  },
-  {
-    "objectID": "wa/wa-member3.html",
-    "href": "wa/wa-member3.html",
-    "title": "Appendix E — Member 3 First Name & Last Name Initial",
-    "section": "",
-    "text": "Work area to try code",
-    "crumbs": [
-      "Appendices",
-      "<span class='chapter-number'>E</span>  <span class='chapter-title'>Member 3 First Name & Last Name Initial</span>"
     ]
   }
 ]
